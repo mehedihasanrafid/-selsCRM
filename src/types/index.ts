@@ -11,6 +11,7 @@ export interface User {
   status: 'active' | 'deactivated';
   targetThisMonth: number;
   phone?: string;
+  designation?: string;
 }
 
 export interface Team {
@@ -24,6 +25,7 @@ export interface Team {
 
 export type LeadStatus = 'New' | 'Contacted' | 'Qualified' | 'Unqualified';
 export type LeadSource = 'Website' | 'Facebook Ads' | 'Referral' | 'Trade Fair' | 'Cold Call' | 'Other';
+export type LossOrUnqualifyReason = 'Price' | 'Competitor' | 'No Budget' | 'No Response' | 'Other';
 
 export interface Lead {
   id: string;
@@ -36,10 +38,12 @@ export interface Lead {
   ownerId: string;
   ownerName: string;
   created: string;
-  unqualifiedReason?: 'Price' | 'No Budget' | 'Competitor' | 'No Response' | 'Other';
+  unqualifiedReason?: LossOrUnqualifyReason;
   tags?: string[];
   notes?: string;
   customFields?: Record<string, any>;
+  convertedAt?: string;
+  version?: number;
 }
 
 export interface Contact {
@@ -54,6 +58,8 @@ export interface Contact {
   ownerId: string;
   ownerName: string;
   created: string;
+  notes?: string;
+  customFields?: Record<string, any>;
 }
 
 export interface Company {
@@ -69,6 +75,8 @@ export interface Company {
   contactsCount: number;
   dealsCount: number;
   created: string;
+  notes?: string;
+  customFields?: Record<string, any>;
 }
 
 export interface DealStage {
@@ -101,10 +109,13 @@ export interface Deal {
   ownerId: string;
   ownerName: string;
   created: string;
-  lossReason?: 'Price' | 'Competitor' | 'No Budget' | 'No Response' | 'Other';
+  lossReason?: LossOrUnqualifyReason;
   closedAt?: string;
   tags?: string[];
+  notes?: string;
+  customFields?: Record<string, any>;
   stageHistory?: { stageId: string; stageName: string; changedAt: string; changedBy: string }[];
+  version?: number;
 }
 
 export interface Task {
@@ -125,6 +136,37 @@ export interface Task {
   };
 }
 
+export interface Meeting {
+  id: string;
+  title: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  location: string;
+  attendeeName: string;
+  companyName: string;
+  ownerId: string;
+  ownerName: string;
+  status: 'scheduled' | 'completed' | 'cancelled';
+  outcome?: string;
+  relatedRecord?: {
+    type: 'lead' | 'deal' | 'contact' | 'company';
+    id: string;
+    title: string;
+  };
+}
+
+export interface Attachment {
+  id: string;
+  fileName: string;
+  fileSize: number; // bytes, max 10MB
+  fileType: string;
+  uploadedBy: string;
+  uploadedAt: string;
+  entityType: 'deal' | 'company' | 'lead';
+  entityId: string;
+}
+
 export interface Activity {
   id: string;
   type: 'call' | 'meeting' | 'email' | 'note' | 'stage_change' | 'lead_created';
@@ -133,6 +175,7 @@ export interface Activity {
   actorId: string;
   actorName: string;
   timestamp: string;
+  callOutcome?: string;
   relatedRecord: {
     type: 'lead' | 'deal' | 'contact' | 'company';
     id: string;
@@ -151,6 +194,17 @@ export interface CustomField {
   options?: string[];
 }
 
+export interface AutomationRule {
+  id: string;
+  name: string;
+  entityType: 'lead' | 'deal' | 'task';
+  whenTrigger: string;
+  ifCondition: string;
+  thenAction: string;
+  enabled: boolean;
+  createdBy: string;
+}
+
 export interface AuditLogItem {
   id: string;
   timestamp: string;
@@ -158,7 +212,8 @@ export interface AuditLogItem {
   actorName: string;
   entityType: string;
   entityId: string;
-  action: 'create' | 'update' | 'delete' | 'restore' | 'reassign' | 'stage_change';
+  entityTitle?: string;
+  action: 'create' | 'update' | 'delete' | 'restore' | 'reassign' | 'stage_change' | 'merge';
   fieldChanged?: string;
   oldValue?: string;
   newValue?: string;
@@ -179,12 +234,13 @@ export interface ImportJob {
   fileName: string;
   startedAt: string;
   status: 'completed' | 'processing' | 'failed';
+  policy: 'skip' | 'update' | 'create_anyway';
   totalRows: number;
   importedRows: number;
   updatedRows: number;
   skippedRows: number;
   failedRows: number;
-  errors?: string[];
+  errors?: { row: number; reason: string; rawData: string }[];
 }
 
 export interface Notification {
@@ -195,4 +251,14 @@ export interface Notification {
   read: boolean;
   type: 'mention' | 'assignment' | 'reminder' | 'system';
   link?: string;
+}
+
+export interface DuplicateMatch {
+  entityType: 'Lead' | 'Contact';
+  id: string;
+  name: string;
+  company: string;
+  matchedField: 'phone' | 'email';
+  matchedValue: string;
+  ownerName: string;
 }
