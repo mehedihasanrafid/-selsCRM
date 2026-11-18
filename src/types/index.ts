@@ -1,0 +1,198 @@
+export type UserRole = 'admin' | 'manager' | 'executive';
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string;
+  role: UserRole;
+  teamId: string;
+  teamName: string;
+  status: 'active' | 'deactivated';
+  targetThisMonth: number;
+  phone?: string;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  managerId: string;
+  managerName: string;
+  memberIds: string[];
+  totalTarget: number;
+}
+
+export type LeadStatus = 'New' | 'Contacted' | 'Qualified' | 'Unqualified';
+export type LeadSource = 'Website' | 'Facebook Ads' | 'Referral' | 'Trade Fair' | 'Cold Call' | 'Other';
+
+export interface Lead {
+  id: string;
+  name: string;
+  company: string;
+  phone: string;
+  email: string;
+  source: LeadSource;
+  status: LeadStatus;
+  ownerId: string;
+  ownerName: string;
+  created: string;
+  unqualifiedReason?: 'Price' | 'No Budget' | 'Competitor' | 'No Response' | 'Other';
+  tags?: string[];
+  notes?: string;
+  customFields?: Record<string, any>;
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  companyId?: string;
+  companyName: string;
+  designation?: string;
+  tags: string[];
+  ownerId: string;
+  ownerName: string;
+  created: string;
+}
+
+export interface Company {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  website: string;
+  address: string;
+  industry: string;
+  ownerId: string;
+  ownerName: string;
+  contactsCount: number;
+  dealsCount: number;
+  created: string;
+}
+
+export interface DealStage {
+  id: string;
+  name: string;
+  color: string;
+  order: number;
+  isWon?: boolean;
+  isLost?: boolean;
+}
+
+export interface Pipeline {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  stages: DealStage[];
+}
+
+export interface Deal {
+  id: string;
+  title: string;
+  pipelineId: string;
+  stageId: string;
+  companyId: string;
+  companyName: string;
+  contactId: string;
+  contactName: string;
+  value: number; // in BDT
+  expectedClose: string;
+  ownerId: string;
+  ownerName: string;
+  created: string;
+  lossReason?: 'Price' | 'Competitor' | 'No Budget' | 'No Response' | 'Other';
+  closedAt?: string;
+  tags?: string[];
+  stageHistory?: { stageId: string; stageName: string; changedAt: string; changedBy: string }[];
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  description?: string;
+  dueTime: string;
+  dueDate: string;
+  status: 'pending' | 'completed' | 'overdue';
+  priority: 'low' | 'medium' | 'high';
+  type: 'call' | 'meeting' | 'email' | 'follow-up' | 'other';
+  assigneeId: string;
+  assigneeName: string;
+  relatedRecord?: {
+    type: 'lead' | 'deal' | 'contact' | 'company';
+    id: string;
+    title: string;
+  };
+}
+
+export interface Activity {
+  id: string;
+  type: 'call' | 'meeting' | 'email' | 'note' | 'stage_change' | 'lead_created';
+  title: string;
+  description: string;
+  actorId: string;
+  actorName: string;
+  timestamp: string;
+  relatedRecord: {
+    type: 'lead' | 'deal' | 'contact' | 'company';
+    id: string;
+    title: string;
+  };
+  metadata?: Record<string, any>;
+}
+
+export interface CustomField {
+  id: string;
+  entityType: 'lead' | 'contact' | 'company' | 'deal';
+  name: string;
+  label: string;
+  type: 'text' | 'number' | 'date' | 'dropdown' | 'checkbox';
+  required: boolean;
+  options?: string[];
+}
+
+export interface AuditLogItem {
+  id: string;
+  timestamp: string;
+  actorId: string;
+  actorName: string;
+  entityType: string;
+  entityId: string;
+  action: 'create' | 'update' | 'delete' | 'restore' | 'reassign' | 'stage_change';
+  fieldChanged?: string;
+  oldValue?: string;
+  newValue?: string;
+}
+
+export interface TrashItem {
+  id: string;
+  entityType: 'lead' | 'contact' | 'company' | 'deal';
+  recordData: any;
+  title: string;
+  deletedAt: string;
+  deletedBy: string;
+  daysRemaining: number;
+}
+
+export interface ImportJob {
+  id: string;
+  fileName: string;
+  startedAt: string;
+  status: 'completed' | 'processing' | 'failed';
+  totalRows: number;
+  importedRows: number;
+  updatedRows: number;
+  skippedRows: number;
+  failedRows: number;
+  errors?: string[];
+}
+
+export interface Notification {
+  id: string;
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+  type: 'mention' | 'assignment' | 'reminder' | 'system';
+  link?: string;
+}
