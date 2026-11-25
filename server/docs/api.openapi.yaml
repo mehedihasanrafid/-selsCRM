@@ -1,0 +1,710 @@
+openapi: 3.0.3
+info:
+  title: SalesDesk CRM Enterprise API
+  version: 1.0.0
+  description: >
+    Authoritative REST API specification for SalesDesk CRM (Dhaka B2B Software & IT Services).
+    All timestamps use ISO-8601 UTC with Asia/Dhaka (+06:00) business calendar semantics.
+    All monetary values are stored and serialized as exact BDT decimal strings (DECIMAL(18,2)).
+servers:
+  - url: http://localhost:4001/api/v1
+    description: Local Development Server
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: salesdesk_sid
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: x-csrf-token
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    StandardError:
+      type: object
+      required: [error, requestId]
+      properties:
+        error:
+          type: object
+          required: [code, message, fieldErrors, details]
+          properties:
+            code:
+              type: string
+              example: VERSION_CONFLICT
+            message:
+              type: string
+              example: This record changed. Reload before saving.
+            fieldErrors:
+              type: object
+              additionalProperties:
+                type: string
+            details:
+              type: object
+        requestId:
+          type: string
+          example: req-84f9e2b0-12a4-4f10-89ab-001122334455
+
+    Lead:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        company: { type: string }
+        designation: { type: string }
+        phone: { type: string, example: "+8801712345678" }
+        email: { type: string, example: "tanvir@apex.com" }
+        source:
+          type: string
+          enum: [Website, Facebook Ads, Referral, Trade Fair, Cold Call, LinkedIn, Partner, Other]
+        status:
+          type: string
+          enum: [New, Contacted, Qualified, Unqualified]
+        leadScore: { type: integer }
+        estimatedBudget: { type: number }
+        estimatedBudgetDecimal: { type: string, example: "1200000.00" }
+        unqualifiedReason:
+          type: string
+          enum: [Price, Competitor, No Budget, No Response, Other]
+        ownerId: { type: string }
+        ownerName: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        notes: { type: string }
+        customFields: { type: object }
+        convertedAt: { type: string, format: date-time }
+        version: { type: integer, example: 1 }
+
+    Deal:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        pipelineId: { type: string }
+        stageId: { type: string }
+        companyId: { type: string }
+        companyName: { type: string }
+        contactId: { type: string }
+        contactName: { type: string }
+        value: { type: number }
+        valueDecimal: { type: string, example: "1250000.50" }
+        currency: { type: string, example: "BDT" }
+        probability: { type: integer }
+        priority: { type: string, enum: [high, medium, low] }
+        expectedClose: { type: string, format: date, example: "2026-12-15" }
+        ownerId: { type: string }
+        ownerName: { type: string }
+        lossReason: { type: string, enum: [Price, Competitor, No Budget, No Response, Other] }
+        closedAt: { type: string, format: date-time }
+        version: { type: integer }
+
+paths:
+  /health/live:
+    get:
+      summary: Liveness probe
+      responses:
+        '200':
+          description: API process is alive
+
+  /health/ready:
+    get:
+      summary: Readiness probe verifying MySQL connectivity
+      responses:
+        '200':
+          description: Database connected and ready
+
+  /auth/login:
+    post:
+      summary: Authenticate with work email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: "farhad@salesdesk.com" }
+                password: { type: string, example: "SalesDesk#2026" }
+      responses:
+        '200':
+          description: Authenticated session created and HttpOnly cookie set
+        '401':
+          description: Invalid credentials or deactivated account
+
+  /auth/logout:
+    post:
+      summary: Revoke current session and clear cookie
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Logged out
+
+  /auth/me:
+    get:
+      summary: Retrieve current session user, CSRF token, and serverNow
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current authenticated user context
+
+  /auth/change-password:
+    post:
+      summary: Change current user password and rotate session
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Password updated and session rotated
+
+  /profile:
+    patch:
+      summary: Update current user's personal profile (name, phone, designation)
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated user profile
+
+  /lookups/assignees:
+    get:
+      summary: List active users that the caller is permitted to assign work to
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Scoped list of active assignees
+
+  /users:
+    get:
+      summary: List users within caller's permission scope
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Users list with monthly targets and achieved revenue
+    post:
+      summary: Create a new user account (Admin only)
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: User account created
+
+  /users/{id}:
+    patch:
+      summary: Update user role, team, or account settings (Admin only)
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: User updated
+
+  /users/{id}/deactivate:
+    post:
+      summary: Atomically reassign open work, deactivate user, and revoke active sessions (Admin only)
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reassignToUserId]
+              properties:
+                reassignToUserId: { type: string, example: "u-2" }
+                version: { type: integer, example: 1 }
+      responses:
+        '200':
+          description: User deactivated and open records reassigned
+
+  /teams:
+    get:
+      summary: List sales teams and performance metrics
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Teams list
+    post:
+      summary: Create sales team (Admin only)
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Team created
+
+  /targets:
+    get:
+      summary: Get monthly sales targets and achieved revenue for YYYY-MM
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: month
+          schema: { type: string, example: "2026-11" }
+      responses:
+        '200':
+          description: Scoped monthly targets
+
+  /targets/{userId}/{month}:
+    put:
+      summary: Set or update a salesperson's historical monthly target (Admin or own-team Manager)
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: month
+          required: true
+          schema: { type: string, example: "2026-11" }
+      responses:
+        '200':
+          description: Target updated
+
+  /leads:
+    get:
+      summary: Paginated, filtered, and sorted leads within caller's permission scope
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, default: 20, maximum: 100 }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string }
+        - in: query
+          name: source
+          schema: { type: string }
+        - in: query
+          name: owner
+          schema: { type: string }
+        - in: query
+          name: datePreset
+          schema: { type: string, enum: [any, today, week, month, custom] }
+        - in: query
+          name: sort
+          schema: { type: string, enum: [newest, score, budget, name] }
+      responses:
+        '200':
+          description: Paginated leads
+    post:
+      summary: Create a new lead with +880 phone normalization and global duplicate check
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Lead created
+        '409':
+          description: Duplicate phone or email conflict
+
+  /leads/{id}:
+    get:
+      summary: Get authorized lead detail by ID
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Lead detail
+        '404':
+          description: Lead absent or outside caller's permission scope
+    patch:
+      summary: Update lead fields with optimistic concurrency version check
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Lead updated
+        '409':
+          description: Version conflict or duplicate identity
+    delete:
+      summary: Soft-delete lead to 30-day Trash
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Lead moved to Trash
+
+  /leads/{id}/reassign:
+    post:
+      summary: Concurrency-safe lead reassignment (Admin or own-team Manager)
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ownerId]
+              properties:
+                ownerId: { type: string, example: "u-2" }
+                version: { type: integer, example: 1 }
+      responses:
+        '200':
+          description: Lead reassigned
+        '409':
+          description: Version conflict when two managers reassign concurrently
+
+  /leads/{id}/qualify:
+    post:
+      summary: Mark lead Qualified
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Lead qualified
+
+  /leads/{id}/unqualify:
+    post:
+      summary: Mark lead Unqualified with mandatory reason
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Lead unqualified
+
+  /leads/{id}/convert:
+    post:
+      summary: Atomically convert a Qualified lead into Contact, Company, and optional Deal
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Conversion completed transactionally
+
+  /website-leads:
+    post:
+      summary: External website contact-form lead capture with round-robin assignment and idempotency
+      responses:
+        '201':
+          description: Website lead captured
+        '409':
+          description: Non-disclosing duplicate submission response
+
+  /contacts:
+    get:
+      summary: Paginated contacts within caller's permission scope
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Contacts list
+    post:
+      summary: Create contact with global phone/email uniqueness validation
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Contact created
+
+  /contacts/merge:
+    post:
+      summary: Transactionally merge duplicate contacts preserving history, tags, and deals
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Contacts merged
+
+  /companies:
+    get:
+      summary: List corporate accounts with permission-scoped contact and deal counts
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Companies list
+    post:
+      summary: Create company
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Company created
+
+  /pipelines:
+    get:
+      summary: List active deal pipelines and ordered stages
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Pipelines list
+    post:
+      summary: Create a custom deal pipeline (Admin only)
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Pipeline created
+
+  /deals:
+    get:
+      summary: List deals and Kanban stage column summaries within caller's scope
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Deals list and stage summaries
+    post:
+      summary: Create a new deal with exact BDT decimal value
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Deal created
+
+  /deals/{id}/stage:
+    post:
+      summary: Move deal to a stage with stage history logging and closed-deal reopening enforcement
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Stage updated
+
+  /deals/{id}/won:
+    post:
+      summary: Mark deal as Won and record historical closing attribution
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Deal marked Won
+
+  /deals/{id}/lost:
+    post:
+      summary: Mark deal as Lost with mandatory lossReason
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Deal marked Lost
+
+  /activities:
+    get:
+      summary: List activities filtered strictly by related-record permission
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Activities timeline
+    post:
+      summary: Log activity (call, meeting, email, note) and trigger authorized @mention notifications
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Activity logged
+
+  /tasks:
+    get:
+      summary: List tasks with dynamically derived overdue status
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Tasks list
+    post:
+      summary: Schedule task in Asia/Dhaka time and enqueue 30-minute reminder
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Task scheduled
+
+  /my-day:
+    get:
+      summary: Get selected-date tasks, meetings, and current overdue tasks in Asia/Dhaka time
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: date
+          schema: { type: string, format: date, example: "2026-11-22" }
+      responses:
+        '200':
+          description: My Day agenda payload
+
+  /attachments:
+    get:
+      summary: List attachments for an authorized parent record
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Attachments list
+    post:
+      summary: Upload file attachment up to 10 MB with magic-signature validation
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Attachment uploaded
+        '413':
+          description: File exceeds 10 MB limit
+
+  /attachments/{id}/download:
+    get:
+      summary: Authorized private attachment download with nosniff and content-disposition
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: File binary stream
+
+  /imports/preview:
+    post:
+      summary: Upload CSV/XLSX/XLS file (up to 10,000 rows) to validate headers and preview mapping
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Preview and suggested column mapping
+
+  /imports:
+    get:
+      summary: List import jobs
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Import job history
+    post:
+      summary: Execute background import job with skip, update, or create_anyway policy
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '202':
+          description: Import job queued/processed
+
+  /imports/{id}/failed-csv:
+    get:
+      summary: Download CSV of failed import rows with error codes and reasons
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Failed rows CSV
+
+  /exports:
+    post:
+      summary: Generate permission-scoped CSV export with spreadsheet formula injection protection
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      responses:
+        '201':
+          description: Export artifact created
+
+  /dashboard:
+    get:
+      summary: Role-scoped dashboard KPIs, pipeline funnel, lead sources, targets, and team performance
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Dashboard summary
+
+  /reports/{reportType}:
+    get:
+      summary: Analytical reports (overview, funnel, sources, performance, targets, loss, forecast)
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: reportType
+          required: true
+          schema:
+            type: string
+            enum: [overview, funnel, sources, performance, targets, loss, forecast]
+      responses:
+        '200':
+          description: Report dataset
+
+  /search:
+    get:
+      summary: Permission-scoped global search across leads, deals, contacts, and companies
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Grouped search results
+
+  /audit:
+    get:
+      summary: Immutable audit log (Admin only)
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Paginated audit log
+
+  /trash:
+    get:
+      summary: List soft-deleted records in 30-day recovery window (Admin only)
+      security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Soft-deleted records
+
+  /trash/{entityType}/{id}/restore:
+    post:
+      summary: Restore soft-deleted record within 30 days (Admin only)
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: entityType
+          required: true
+          schema: { type: string, enum: [lead, contact, company, deal] }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Record restored
+        '409':
+          description: Restore window expired or identity conflict

@@ -1,0 +1,3 @@
+row,reason,rawData
+"44","Invalid BD phone format","Rahim,ABC Corp,12345,rahim@abc.com"
+"198","Missing required Name & Company",",,01711000000,test@mail.com"

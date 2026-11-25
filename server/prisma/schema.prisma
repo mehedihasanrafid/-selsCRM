@@ -1,0 +1,153 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  admin
+  manager
+  executive
+}
+
+enum UserStatus {
+  active
+  deactivated
+}
+
+enum IdentityType {
+  PHONE
+  EMAIL
+}
+
+enum LeadSource {
+  Website
+  Facebook_Ads @map("Facebook Ads")
+  Referral
+  Trade_Fair   @map("Trade Fair")
+  Cold_Call    @map("Cold Call")
+  LinkedIn
+  Partner
+  Other
+}
+
+enum LeadStatus {
+  New
+  Contacted
+  Qualified
+  Unqualified
+}
+
+enum AccountTier {
+  Enterprise
+  Mid_Market @map("Mid-Market")
+  SMB
+}
+
+enum DealPriority {
+  high
+  medium
+  low
+}
+
+enum DealHealthStatus {
+  on_track
+  at_risk
+  stagnant
+}
+
+enum TaskStatus {
+  pending
+  completed
+}
+
+enum TaskPriority {
+  low
+  medium
+  high
+}
+
+enum TaskType {
+  call
+  meeting
+  email
+  follow_up @map("follow-up")
+  other
+}
+
+enum MeetingStatus {
+  scheduled
+  completed
+  cancelled
+}
+
+model Team {
+  id               String   @id @db.VarChar(64)
+  name             String   @unique @db.VarChar(120)
+  managerId        String?  @map("manager_id") @db.VarChar(64)
+  roundRobinCursor Int      @default(0) @map("round_robin_cursor")
+  version          Int      @default(1)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  users            User[]
+
+  @@map("teams")
+}
+
+model User {
+  id              String     @id @db.VarChar(64)
+  name            String     @db.VarChar(120)
+  email           String     @unique @db.VarChar(191)
+  passwordHash    String     @map("password_hash") @db.VarChar(255)
+  avatar          String     @default("") @db.VarChar(512)
+  role            UserRole   @default(executive)
+  teamId          String     @map("team_id") @db.VarChar(64)
+  team            Team       @relation(fields: [teamId], references: [id])
+  status          UserStatus @default(active)
+  phone           String?    @db.VarChar(32)
+  designation     String?    @db.VarChar(120)
+  deactivatedAt   DateTime?  @map("deactivated_at")
+  deactivatedById String?    @map("deactivated_by_id") @db.VarChar(64)
+  reassignedToId  String?    @map("reassigned_to_id") @db.VarChar(64)
+  version         Int        @default(1)
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  @@index([teamId, status], map: "idx_users_team_status")
+  @@index([role, status], map: "idx_users_role_status")
+  @@map("users")
+}
+
+model CanonicalPerson {
+  id                 String             @id @db.VarChar(64)
+  primaryName        String             @map("primary_name") @db.VarChar(160)
+  mergedIntoPersonId String?            @map("merged_into_person_id") @db.VarChar(64)
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+  identities         IdentityRegistry[]
+
+  @@map("canonical_persons")
+}
+
+model IdentityRegistry {
+  id                String          @id @db.VarChar(64)
+  canonicalPersonId String          @map("canonical_person_id") @db.VarChar(64)
+  person            CanonicalPerson @relation(fields: [canonicalPersonId], references: [id], onDelete: Cascade)
+  identityType      IdentityType    @map("identity_type")
+  normalizedValue   String          @map("normalized_value") @db.VarChar(191)
+  displayValue      String          @map("display_value") @db.VarChar(191)
+  activeLeadId      String?         @map("active_lead_id") @db.VarChar(64)
+  activeContactId   String?         @map("active_contact_id") @db.VarChar(64)
+  trashedUntil      DateTime?       @map("trashed_until")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  @@unique([identityType, normalizedValue], map: "uq_identity_type_value")
+  @@index([activeLeadId], map: "idx_identity_lead")
+  @@index([activeContactId], map: "idx_identity_contact")
+  @@index([canonicalPersonId], map: "idx_identity_person")
+  @@map("identity_registry")
+}

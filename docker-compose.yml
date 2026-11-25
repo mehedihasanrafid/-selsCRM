@@ -1,0 +1,130 @@
+services:
+  mysql:
+    image: mysql:8.0.41
+    container_name: salesdesk-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: salesdesk_root_dev_pw
+      MYSQL_DATABASE: salesdesk_crm
+      MYSQL_USER: salesdesk_app
+      MYSQL_PASSWORD: salesdesk_app_dev_pw
+      TZ: UTC
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-psalesdesk_root_dev_pw"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:7.4.2-alpine
+    container_name: salesdesk-redis
+    restart: unless-stopped
+    ports:
+      - "6381:6379"
+    volumes:
+      - redis_data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.22.3
+    container_name: salesdesk-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  api:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: salesdesk-api
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      NODE_ENV: development
+      PORT: 4001
+      APP_ORIGIN: http://localhost:5173
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: salesdesk_crm
+      DB_USER: salesdesk_app
+      DB_PASSWORD: salesdesk_app_dev_pw
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_URL: redis://redis:6379
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      STORAGE_LOCAL_DIR: /app/storage/uploads
+      AUTO_MIGRATE_AND_SEED: "true"
+    ports:
+      - "4001:4001"
+    volumes:
+      - uploads_data:/app/storage/uploads
+
+  worker:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: salesdesk-worker
+    restart: unless-stopped
+    command: ["node", "dist/src/worker.js"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+    environment:
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: salesdesk_crm
+      DB_USER: salesdesk_app
+      DB_PASSWORD: salesdesk_app_dev_pw
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_URL: redis://redis:6379
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      STORAGE_LOCAL_DIR: /app/storage/uploads
+    volumes:
+      - uploads_data:/app/storage/uploads
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        VITE_CRM_DATA_MODE: api
+        VITE_API_BASE_URL: http://localhost:4001/api/v1
+    container_name: salesdesk-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+
+volumes:
+  mysql_data:
+  redis_data:
+  uploads_data:

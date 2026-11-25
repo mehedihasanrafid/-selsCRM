@@ -10,6 +10,7 @@ export interface User {
   teamName: string;
   status: 'active' | 'deactivated';
   targetThisMonth: number;
+  achievedThisMonth?: number;
   phone?: string;
   designation?: string;
 }
@@ -21,23 +22,44 @@ export interface Team {
   managerName: string;
   memberIds: string[];
   totalTarget: number;
+  achievedValue?: number;
+  newLeadsCount?: number;
+  wonDealsCount?: number;
 }
 
 export type LeadStatus = 'New' | 'Contacted' | 'Qualified' | 'Unqualified';
-export type LeadSource = 'Website' | 'Facebook Ads' | 'Referral' | 'Trade Fair' | 'Cold Call' | 'Other';
-export type LossOrUnqualifyReason = 'Price' | 'Competitor' | 'No Budget' | 'No Response' | 'Other';
+export type LeadSource =
+  | 'Website'
+  | 'Facebook Ads'
+  | 'Referral'
+  | 'Trade Fair'
+  | 'Cold Call'
+  | 'LinkedIn'
+  | 'Partner'
+  | 'Other';
+export type LossOrUnqualifyReason =
+  | 'Price'
+  | 'Competitor'
+  | 'No Budget'
+  | 'No Response'
+  | 'Other';
 
 export interface Lead {
   id: string;
   name: string;
   company: string;
+  designation?: string;
   phone: string;
   email: string;
   source: LeadSource;
   status: LeadStatus;
+  leadScore?: number; // 0 - 100
+  estimatedBudget?: number; // BDT
+  estimatedBudgetDecimal?: string; // Exact DECIMAL(18,2) representation from API
   ownerId: string;
   ownerName: string;
   created: string;
+  lastContacted?: string;
   unqualifiedReason?: LossOrUnqualifyReason;
   tags?: string[];
   notes?: string;
@@ -54,10 +76,13 @@ export interface Contact {
   companyId?: string;
   companyName: string;
   designation?: string;
+  department?: string;
+  relationshipRole?: 'Decision Maker' | 'Champion' | 'Technical Evaluator' | 'Financial Buyer' | 'Stakeholder';
   tags: string[];
   ownerId: string;
   ownerName: string;
   created: string;
+  lastContacted?: string;
   notes?: string;
   customFields?: Record<string, any>;
 }
@@ -70,10 +95,14 @@ export interface Company {
   website: string;
   address: string;
   industry: string;
+  accountTier?: 'Enterprise' | 'Mid-Market' | 'SMB';
+  employeeCount?: string;
+  annualRevenueBDT?: number;
   ownerId: string;
   ownerName: string;
   contactsCount: number;
   dealsCount: number;
+  openDealsValue?: number;
   created: string;
   notes?: string;
   customFields?: Record<string, any>;
@@ -84,6 +113,7 @@ export interface DealStage {
   name: string;
   color: string;
   order: number;
+  probability?: number; // 0 - 100%
   isWon?: boolean;
   isLost?: boolean;
 }
@@ -105,6 +135,10 @@ export interface Deal {
   contactId: string;
   contactName: string;
   value: number; // in BDT
+  valueDecimal?: string; // Exact DECIMAL(18,2) representation from API
+  probability?: number; // 0 - 100
+  priority?: 'high' | 'medium' | 'low';
+  healthStatus?: 'on_track' | 'at_risk' | 'stagnant';
   expectedClose: string;
   ownerId: string;
   ownerName: string;
@@ -114,9 +148,16 @@ export interface Deal {
   tags?: string[];
   notes?: string;
   customFields?: Record<string, any>;
-  stageHistory?: { stageId: string; stageName: string; changedAt: string; changedBy: string }[];
+  stageHistory?: {
+    stageId: string;
+    stageName: string;
+    changedAt: string;
+    changedBy: string;
+  }[];
   version?: number;
 }
+
+export interface TaskSaveResult { success: boolean; error?: string }
 
 export interface Task {
   id: string;
@@ -213,7 +254,14 @@ export interface AuditLogItem {
   entityType: string;
   entityId: string;
   entityTitle?: string;
-  action: 'create' | 'update' | 'delete' | 'restore' | 'reassign' | 'stage_change' | 'merge';
+  action:
+    | 'create'
+    | 'update'
+    | 'delete'
+    | 'restore'
+    | 'reassign'
+    | 'stage_change'
+    | 'merge';
   fieldChanged?: string;
   oldValue?: string;
   newValue?: string;
@@ -261,4 +309,5 @@ export interface DuplicateMatch {
   matchedField: 'phone' | 'email';
   matchedValue: string;
   ownerName: string;
+  redacted?: boolean;
 }
