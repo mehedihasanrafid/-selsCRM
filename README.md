@@ -1,3 +1,5 @@
+Live Demo: https://sels-crm.vercel.app/
+
 # SalesDesk CRM — Full-Stack Enterprise B2B CRM (Dhaka, Bangladesh)
 
 SalesDesk CRM is a single-company B2B sales and customer relationship management platform built for a Dhaka-based software and IT services organization (~25 users across 3 sales teams).
