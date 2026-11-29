@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import {apiRequest, CRM_DATA_MODE} from '../../services/api/apiClient';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -31,10 +32,18 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
 
+  const [remote,setRemote]=useState<{leads:Lead[];deals:Deal[];contacts:Contact[];companies:Company[]}>({leads:[],deals:[],contacts:[],companies:[]});
+  const [searchError,setSearchError]=useState('');
+  useEffect(()=>{
+    if(CRM_DATA_MODE!=='api'||!open)return;
+    const controller=new AbortController();setRemote({leads:[],deals:[],contacts:[],companies:[]});setSearchError('');
+    const timer=window.setTimeout(()=>{apiRequest<typeof remote>(`/search?q=${encodeURIComponent(searchQuery)}`,{signal:controller.signal}).then(response=>setRemote(response.data)).catch(error=>{if(!controller.signal.aborted)setSearchError(error.message);});},200);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  },[open,searchQuery]);
   if (!open) return null;
 
   const q = searchQuery.trim().toLowerCase();
-  const matchedLeads = q
+  const matchedLeads = CRM_DATA_MODE === 'api' ? remote.leads : q
     ? visibleLeads.filter(
         (l) =>
           l.name.toLowerCase().includes(q) ||
@@ -43,7 +52,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
           l.email.toLowerCase().includes(q)
       )
     : [];
-  const matchedDeals = q
+  const matchedDeals = CRM_DATA_MODE === 'api' ? remote.deals : q
     ? visibleDeals.filter(
         (d) =>
           d.title.toLowerCase().includes(q) ||
@@ -51,7 +60,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
           d.contactName.toLowerCase().includes(q)
       )
     : [];
-  const matchedContacts = q
+  const matchedContacts = CRM_DATA_MODE === 'api' ? remote.contacts : q
     ? visibleContacts.filter(
         (c) =>
           c.name.toLowerCase().includes(q) ||
@@ -60,7 +69,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
           c.email.toLowerCase().includes(q)
       )
     : [];
-  const matchedCompanies = q
+  const matchedCompanies = CRM_DATA_MODE === 'api' ? remote.companies : q
     ? visibleCompanies.filter(
         (c) => c.name.toLowerCase().includes(q) || c.industry.toLowerCase().includes(q)
       )
@@ -101,7 +110,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
           </button>
         </div>
 
-        <div className="p-4 max-h-96 overflow-y-auto text-xs space-y-4">
+        <div className="p-4 max-h-96 overflow-y-auto text-xs space-y-4">{searchError && <p role="alert">{searchError}</p>}
           {!q ? (
             <div>
               <div className="text-[11px] font-semibold text-[#667085] uppercase mb-2">

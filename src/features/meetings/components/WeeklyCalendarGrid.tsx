@@ -1,14 +1,14 @@
 import React from 'react';
+import {dhakaDateKey, shiftDate} from '../../../shared/utils/dates';
 import { Card } from '../../../shared/ui';
 import { Meeting } from '../../../types';
 
-export const WEEK_DAYS = [
-  { date: '2026-11-16', label: 'Mon, Nov 16' },
-  { date: '2026-11-17', label: 'Tue, Nov 17' },
-  { date: '2026-11-18', label: 'Wed, Nov 18 (Today)' },
-  { date: '2026-11-19', label: 'Thu, Nov 19' },
-  { date: '2026-11-20', label: 'Fri, Nov 20' },
-];
+export function weekDays(date: string) {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const start = shiftDate(date, -((weekday+6)%7));
+  const today = dhakaDateKey(new Date());
+  return Array.from({length:5},(_,index)=>{const key=shiftDate(start,index);return {date:key,label:new Date(`${key}T00:00:00Z`).toLocaleDateString('en-GB',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})+(key===today?' (Today)':'')};});
+}
 
 export const TIME_SLOTS = [
   '09:00 AM',
@@ -21,16 +21,19 @@ export const TIME_SLOTS = [
 ];
 
 interface WeeklyCalendarGridProps {
+  weekDate?: string;
   visibleMeetings: Meeting[];
   onBookSlot: (date: string, slot: string) => void;
   onSelectMeetingForOutcome: (meeting: Meeting) => void;
 }
 
 export const WeeklyCalendarGrid: React.FC<WeeklyCalendarGridProps> = ({
+  weekDate = dhakaDateKey(new Date()),
   visibleMeetings,
   onBookSlot,
   onSelectMeetingForOutcome,
 }) => {
+  const WEEK_DAYS = weekDays(weekDate);
   return (
     <Card noPadding className="overflow-x-auto">
       <div className="min-w-[850px]">
@@ -42,7 +45,7 @@ export const WeeklyCalendarGrid: React.FC<WeeklyCalendarGridProps> = ({
             <div
               key={d.date}
               className={`p-3 border-r border-[#DCE1EE] last:border-r-0 ${
-                d.date === '2026-11-18' ? 'text-[#6558DC] bg-[#6558DC]/5' : ''
+                d.date === dhakaDateKey(new Date()) ? 'text-[#6558DC] bg-[#6558DC]/5' : ''
               }`}
             >
               {d.label}

@@ -12,17 +12,17 @@ export const AutomationsPage: React.FC = () => {
   const [ifCondition, setIfCondition] = useState('Source = Facebook Ads');
   const [thenAction, setThenAction] = useState('Assign to Team Alpha & Create Call Task');
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    addAutomation({
+    if ((await addAutomation({
       name,
       entityType,
       whenTrigger,
       ifCondition,
       thenAction,
       enabled: true,
-    });
+    })) === false) return;
     setIsAddOpen(false);
     setName('');
   };
@@ -87,7 +87,7 @@ export const AutomationsPage: React.FC = () => {
             <Button
               size="sm"
               variant={rule.enabled ? 'outline' : 'primary'}
-              onClick={() => toggleAutomation(rule.id)}
+              onClick={async () => await toggleAutomation(rule.id)}
             >
               {rule.enabled ? 'Disable Rule' : 'Enable Rule'}
             </Button>

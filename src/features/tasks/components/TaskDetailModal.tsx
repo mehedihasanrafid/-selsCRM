@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal, TextInput, Select, Button } from '../../../shared/ui';
@@ -9,9 +10,9 @@ interface TaskDetailModalProps {
   selectedTask: Task | null;
   onChangeSelectedTask: (task: Task | null) => void;
   users: User[];
-  onDeleteTask: (id: string) => void;
-  onToggleTaskComplete: (id: string) => void;
-  onUpdateTask: (id: string, updates: Partial<Task>) => TaskSaveResult;
+  onDeleteTask: CRMContextType['deleteTask'];
+  onToggleTaskComplete: CRMContextType['toggleTaskComplete'];
+  onUpdateTask: CRMContextType['updateTask'];
 }
 
 export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
@@ -105,8 +106,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           <Button
             variant="danger"
             size="sm"
-            onClick={() => {
-              onDeleteTask(selectedTask.id);
+            onClick={async () => {
+              if ((await onDeleteTask(selectedTask.id)) === false) return;
               onChangeSelectedTask(null);
             }}
           >
@@ -116,8 +117,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                onToggleTaskComplete(selectedTask.id);
+              onClick={async () => {
+                if ((await onToggleTaskComplete(selectedTask.id)) === false) return;
                 onChangeSelectedTask(null);
               }}
             >
@@ -125,10 +126,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             </Button>
             <Button
               size="sm"
-              onClick={() => {
+              onClick={async () => {
                 const invalid = taskScheduleError(selectedTask.dueDate, clockTime(selectedTask.dueTime));
                 if (invalid) { setError(invalid); return; }
-                const result = onUpdateTask(selectedTask.id, selectedTask);
+                const result = await onUpdateTask(selectedTask.id, selectedTask);
                 if (!result.success) { setError(result.error || 'Could not update task.'); return; }
                 onChangeSelectedTask(null);
               }}

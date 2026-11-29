@@ -287,16 +287,25 @@ pipelinesDealsRouter.put(
 
         const existingStages = await queryRows<any>(
           conn,
-          `SELECT id, name FROM pipeline_stages WHERE pipeline_id = ?`,
+          `SELECT id, name, is_won, is_lost FROM pipeline_stages WHERE pipeline_id = ?`,
           [pipelineId]
         );
+        for (const stage of stages) {
+          if (!stage.id) continue;
+          const existingStage = await queryOne<any>(conn, 'SELECT * FROM pipeline_stages WHERE id = ?', [stage.id]);
+          if (existingStage && existingStage.pipeline_id !== pipelineId) throw AppError.validation('A stage belongs to another pipeline.');
+          if (existingStage && (Boolean(existingStage.is_won) !== Boolean(stage.isWon) || Boolean(existingStage.is_lost) !== Boolean(stage.isLost))) {
+            const count = await queryOne<any>(conn, 'SELECT COUNT(*) AS cnt FROM deals WHERE stage_id = ?', [stage.id]);
+            if (Number(count?.cnt)) throw AppError.validation('Move the deals before changing this stage’s Won/Lost meaning.');
+          }
+        }
         const incomingIds = new Set(stages.map((s) => s.id).filter(Boolean));
         const removedStages = existingStages.filter((es) => !incomingIds.has(es.id));
 
         for (const rem of removedStages) {
           const dealCountRow = await queryOne<{ cnt: number }>(
             conn,
-            `SELECT COUNT(*) AS cnt FROM deals WHERE stage_id = ? AND deleted_at IS NULL`,
+            `SELECT COUNT(*) AS cnt FROM deals WHERE stage_id = ?`,
             [rem.id]
           );
           const activeCount = Number(dealCountRow?.cnt || 0);
@@ -307,11 +316,11 @@ pipelinesDealsRouter.put(
                 { stageId: rem.id, stageName: rem.name, activeDealsCount: activeCount }
               );
             }
-            await executeSql(
-              conn,
-              `UPDATE deals SET stage_id = ?, version = version + 1 WHERE stage_id = ?`,
-              [migrateToStageId, rem.id]
-            );
+            const moving = await queryRows<any>(conn, 'SELECT id,version,deleted_at FROM deals WHERE stage_id = ? FOR UPDATE', [rem.id]);
+            for (const deal of moving) {
+              if (deal.deleted_at) throw AppError.validation('Restore or purge retained deals before removing their stage.');
+              await transitionOrUpdateDealInTx(conn, actor, deal.id, {stageId:migrateToStageId,version:Number(deal.version),lossReason:req.body?.lossReason}, req.requestId);
+            }
           }
           await executeSql(conn, `DELETE FROM pipeline_stages WHERE id = ?`, [rem.id]);
         }
@@ -408,7 +417,7 @@ pipelinesDealsRouter.delete(
 
       const dealCountRow = await queryOne<{ cnt: number }>(
         pool,
-        `SELECT COUNT(*) AS cnt FROM deals WHERE stage_id = ? AND deleted_at IS NULL`,
+        `SELECT COUNT(*) AS cnt FROM deals WHERE stage_id = ?`,
         [stageId]
       );
       const activeCount = Number(dealCountRow?.cnt || 0);
@@ -541,6 +550,14 @@ pipelinesDealsRouter.get('/deals', requireAuth, async (req, res, next) => {
       };
     }
 
+    const summary = await queryOne<any>(pool, `SELECT
+      COALESCE(SUM(d.value), '0.00') AS totalValue,
+      ROUND(COALESCE(SUM(d.value * COALESCE(d.probability, s.probability, 50) / 100), '0.00'), 2) AS weightedForecastValue,
+      COALESCE(SUM(CASE WHEN s.is_won = 1 THEN d.value ELSE 0 END), '0.00') AS wonValue,
+      ROUND(COALESCE(AVG(d.value), '0.00'), 2) AS avgDealSize
+      FROM deals d LEFT JOIN pipeline_stages s ON s.id = d.stage_id WHERE ${whereSql}`, params);
+    const pipelineSummary = Object.fromEntries(Object.entries(summary || {}).map(([key, value]) => [key, normalizeDecimalString(String(value))]));
+
     const data = rows.map((r) =>
       mapDealRowToDto(
         r,
@@ -552,7 +569,7 @@ pipelinesDealsRouter.get('/deals', requireAuth, async (req, res, next) => {
       page,
       pageSize,
       total,
-      extraMeta: { stageSummaries, currency: 'BDT' },
+      extraMeta: { stageSummaries, pipelineSummary, currency: 'BDT' },
     });
   } catch (err) {
     next(err);
@@ -1026,7 +1043,7 @@ async function transitionOrUpdateDealInTx(
     `UPDATE deals
      SET title = ?, stage_id = ?, value = ?, probability = ?, expected_close = ?,
          owner_id = ?, loss_reason = ?, closed_at = ?, closed_owner_id = ?,
-         closed_team_id = ?, closed_value_bdt = ?, custom_fields_json = ?,
+         closed_team_id = ?, closed_value_bdt = ?, custom_fields_json = ?, notes = ?,
          updated_by_id = ?, version = version + 1
      WHERE id = ? AND version = ?`,
     [
@@ -1042,6 +1059,7 @@ async function transitionOrUpdateDealInTx(
       nextClosedTeamId,
       nextClosedValueBdt,
       JSON.stringify(mergedCf),
+      updates.notes !== undefined ? String(updates.notes) : existing.notes,
       actor.user.id,
       dealId,
       Number(existing.version),

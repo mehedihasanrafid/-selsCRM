@@ -4,3 +4,12 @@ dist-ssr
 *.local
 .vscode
 .DS_Store
+
+.env
+.env.*
+!.env.example
+server/storage/
+.vercel/
+*.tsbuildinfo
+
+server/dist-seed/

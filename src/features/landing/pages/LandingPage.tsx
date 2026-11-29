@@ -27,8 +27,8 @@ export const LandingPage: React.FC = () => {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  const handleLaunchWithRole = (role: UserRole, path = '/dashboard') => {
-    switchRole(role);
+  const handleLaunchWithRole = async (role: UserRole, path = '/dashboard') => {
+    await switchRole(role);
     navigate(path);
   };
 

@@ -36,7 +36,7 @@ import {
   normalizeLeadSource,
   sanitizeCsvCell,
 } from '../../utils/identity';
-import { normalizeDecimalString } from '../../utils/datesAndMoney';
+import { getDhakaPeriodRange, isValidDateKey, normalizeDecimalString } from '../../utils/datesAndMoney';
 import {
   listCustomFieldDefinitions,
   syncCustomFieldValueRows,
@@ -414,7 +414,10 @@ export async function processImportJob(jobId: string): Promise<void> {
                 collision.id,
               ]
             );
-            await syncCustomFieldValueRows(conn, 'lead', collision.id, cfDefs, cfVal.normalized);
+            const beforeFields = await queryOne<any>(conn, 'SELECT custom_fields_json FROM leads WHERE id = ?', [collision.id]);
+            const mergedFields = {...(typeof beforeFields.custom_fields_json === 'string' ? JSON.parse(beforeFields.custom_fields_json) : beforeFields.custom_fields_json || {}),...cfVal.normalized};
+            await executeSql(conn, 'UPDATE leads SET custom_fields_json = ? WHERE id = ?', [JSON.stringify(mergedFields),collision.id]);
+            await syncCustomFieldValueRows(conn, 'lead', collision.id, cfDefs, mergedFields);
             await recordOutcome('updated', null, 'Updated existing lead', collision.id);
             return;
           } else {
@@ -428,7 +431,10 @@ export async function processImportJob(jobId: string): Promise<void> {
                WHERE id = ? AND deleted_at IS NULL`,
               [name, company, designation, notes, initiatorUser.id, collision.id]
             );
-            await syncCustomFieldValueRows(conn, 'contact', collision.id, cfDefs, cfVal.normalized);
+            const beforeFields = await queryOne<any>(conn, 'SELECT custom_fields_json FROM contacts WHERE id = ?', [collision.id]);
+            const mergedFields = {...(typeof beforeFields.custom_fields_json === 'string' ? JSON.parse(beforeFields.custom_fields_json) : beforeFields.custom_fields_json || {}),...cfVal.normalized};
+            await executeSql(conn, 'UPDATE contacts SET custom_fields_json = ? WHERE id = ?', [JSON.stringify(mergedFields),collision.id]);
+            await syncCustomFieldValueRows(conn, 'contact', collision.id, cfDefs, mergedFields);
             await recordOutcome('updated', null, 'Updated existing contact', collision.id);
             return;
           }
@@ -688,27 +694,29 @@ importsExportsRouter.post(
 
       assertCanAssignOwner(actor, defaultOwnerId);
 
+      const jobId = await withTransaction(async conn => {
       let jobId = typeof req.body?.jobId === 'string' ? req.body.jobId.trim() : '';
 
       if (jobId) {
         const existingJob = await queryOne<any>(
-          pool,
-          `SELECT * FROM import_jobs WHERE id = ? LIMIT 1`,
+          conn,
+          `SELECT * FROM import_jobs WHERE id = ? LIMIT 1 FOR UPDATE`,
           [jobId]
         );
         if (!existingJob || existingJob.initiator_id !== actor.user.id) {
           throw AppError.notFound('Import preview job not found.');
         }
 
+        if (existingJob.status !== 'preview_ready') throw AppError.badRequest('This import has already been submitted.');
         const customMapping =
           req.body?.columnMapping && typeof req.body.columnMapping === 'object'
             ? JSON.stringify(req.body.columnMapping)
             : typeof req.body?.columnMapping === 'string'
             ? req.body.columnMapping
-            : existingJob.column_mapping_json;
+            : typeof existingJob.column_mapping_json === 'string' ? existingJob.column_mapping_json : JSON.stringify(existingJob.column_mapping_json);
 
         await executeSql(
-          pool,
+          conn,
           `UPDATE import_jobs
            SET policy = ?, entity_type = ?, default_owner_id = ?, column_mapping_json = ?, status = 'queued'
            WHERE id = ?`,
@@ -742,7 +750,7 @@ importsExportsRouter.post(
         jobId = `job-${crypto.randomUUID()}`;
 
         await executeSql(
-          pool,
+          conn,
           `INSERT INTO import_jobs
             (id, initiator_id, entity_type, file_name, storage_key, status, policy,
              column_mapping_json, default_owner_id, total_rows)
@@ -761,16 +769,13 @@ importsExportsRouter.post(
         );
       }
 
-      await enqueueOutboxEvent(pool, 'IMPORT_JOB_QUEUED', { jobId });
+      await enqueueOutboxEvent(conn, 'IMPORT_JOB_QUEUED', { jobId });
 
-      // Process immediately if requested or if small batch so callers/UI get immediate durable summary while large jobs can also be polled
-      const runAsyncOnly = req.body?.async === true || req.query.async === 'true';
-      if (!runAsyncOnly) {
-        await processImportJob(jobId);
-      }
+      return jobId;
+      });
 
       const dto = await formatImportJobDto(jobId);
-      return sendSuccess(res, dto, {}, 201);
+      return sendSuccess(res, dto, {}, 202);
     } catch (err) {
       next(err);
     }
@@ -885,6 +890,13 @@ export async function generateExportCsvBuffer(
       params.push(q, q, q, q);
     }
 
+    if (filters.tag) {whereClauses.push('JSON_CONTAINS(l.tags_json, JSON_QUOTE(?))');params.push(filters.tag);}
+    if (filters.includeConverted === false || filters.includeConverted === 'false') whereClauses.push('l.converted_at IS NULL');
+    if (filters.datePreset && filters.datePreset !== 'any') {
+      const range=getDhakaPeriodRange(filters.datePreset,new Date(),filters.dateFrom,filters.dateTo);
+      whereClauses.push('l.created_at >= ? AND l.created_at < ?');params.push(range.startUtc,range.endExclusiveUtc);
+    }
+    const exportOrder = ({newest:'l.created_at DESC, l.id DESC',score:'l.lead_score DESC, l.created_at DESC',budget:'l.estimated_budget DESC, l.created_at DESC',name:'l.name ASC, l.id ASC'} as Record<string,string>)[filters.sort || 'newest'] || 'l.created_at DESC, l.id DESC';
     const rows = await queryRows<any>(
       pool,
       `SELECT l.id, l.name, l.designation, l.company, l.phone, l.email, l.source, l.status,
@@ -892,7 +904,7 @@ export async function generateExportCsvBuffer(
        FROM leads l
        INNER JOIN users u ON u.id = l.owner_id
        WHERE ${whereClauses.join(' AND ')}
-       ORDER BY l.created_at DESC, l.id DESC`,
+       ORDER BY ${exportOrder}`,
       params
     );
 
@@ -934,14 +946,19 @@ export async function generateExportCsvBuffer(
 
   if (exportType === 'contacts') {
     const scope = buildOwnerScopeSql(actor, 'c.owner_id');
+    const where = ['c.deleted_at IS NULL', 'c.merged_into_contact_id IS NULL', scope.sql];
+    const params = [...scope.params];
+    if (filters.companyId) {where.push('c.company_id = ?');params.push(filters.companyId);}
+    if (filters.tag) {where.push('JSON_CONTAINS(c.tags_json, JSON_QUOTE(?))');params.push(filters.tag);}
+    if (filters.search) {where.push('(c.name LIKE ? OR c.company_name LIKE ? OR c.email LIKE ? OR c.phone LIKE ?)');params.push(...Array(4).fill(`%${String(filters.search).trim()}%`));}
     const rows = await queryRows<any>(
       pool,
       `SELECT c.id, c.name, c.designation, c.company_name, c.phone, c.email, u.name AS owner_name
        FROM contacts c
        INNER JOIN users u ON u.id = c.owner_id
-       WHERE c.deleted_at IS NULL AND c.merged_into_contact_id IS NULL AND ${scope.sql}
+       WHERE ${where.join(' AND ')}
        ORDER BY c.created_at DESC`,
-      scope.params
+      params
     );
     const headers = ['ID', 'Name', 'Designation', 'Company', 'Phone', 'Email', 'Owner'];
     const formatted = rows.map((r) => ({
@@ -962,14 +979,17 @@ export async function generateExportCsvBuffer(
 
   if (exportType === 'companies') {
     const scope = buildOwnerScopeSql(actor, 'comp.owner_id');
+    const where = ['comp.deleted_at IS NULL', scope.sql];
+    const params = [...scope.params];
+    if (filters.search) {where.push('(comp.name LIKE ? OR comp.industry LIKE ? OR comp.address LIKE ?)');params.push(...Array(3).fill(`%${String(filters.search).trim()}%`));}
     const rows = await queryRows<any>(
       pool,
       `SELECT comp.id, comp.name, comp.industry, comp.phone, comp.email, comp.address, u.name AS owner_name
        FROM companies comp
        INNER JOIN users u ON u.id = comp.owner_id
-       WHERE comp.deleted_at IS NULL AND ${scope.sql}
+       WHERE ${where.join(' AND ')}
        ORDER BY comp.created_at DESC`,
-      scope.params
+      params
     );
     const headers = ['ID', 'Company', 'Industry', 'Phone', 'Email', 'Address', 'Owner'];
     const formatted = rows.map((r) => ({
@@ -997,6 +1017,13 @@ export async function generateExportCsvBuffer(
       params.push(filters.pipelineId);
     }
 
+    if (filters.owner && filters.owner !== 'All') {whereClauses.push('d.owner_id = ?');params.push(filters.owner);}
+    if (filters.stageId && filters.stageId !== 'All') {whereClauses.push('d.stage_id = ?');params.push(filters.stageId);}
+    if (filters.search) {whereClauses.push('(d.title LIKE ? OR d.company_name LIKE ? OR d.contact_name LIKE ?)');params.push(...Array(3).fill(`%${String(filters.search).trim()}%`));}
+    if (filters.minVal) {whereClauses.push('d.value >= ?');params.push(normalizeDecimalString(filters.minVal));}
+    if (filters.maxVal) {whereClauses.push('d.value <= ?');params.push(normalizeDecimalString(filters.maxVal));}
+    if (filters.closeFrom && isValidDateKey(filters.closeFrom)) {whereClauses.push('d.expected_close >= ?');params.push(filters.closeFrom);}
+    if (filters.closeTo && isValidDateKey(filters.closeTo)) {whereClauses.push('d.expected_close <= ?');params.push(filters.closeTo);}
     const rows = await queryRows<any>(
       pool,
       `SELECT d.id, d.title, d.company_name, d.contact_name, ps.name AS stage_name,
@@ -1124,21 +1151,10 @@ importsExportsRouter.get('/exports/:id/download', requireAuth, async (req, res, 
         ? JSON.parse(job.filters_json)
         : job.filters_json
       : {};
-    const scopeChanged =
-      storedMeta.roleSnapshot !== actor.user.role ||
-      storedMeta.teamIdSnapshot !== actor.user.teamId;
-
-    let csvBytes: Buffer;
-    if (scopeChanged || !job.storage_key) {
-      const fresh = await generateExportCsvBuffer(
-        actor,
-        job.export_type,
-        storedMeta.filters || {}
-      );
-      csvBytes = fresh.buffer;
-    } else {
-      csvBytes = await readPrivateStorageObject(job.storage_key);
-    }
+    // Record ownership and managed-team membership can change independently of role/team snapshots.
+    const fresh = await generateExportCsvBuffer(actor, job.export_type, storedMeta.filters || {});
+    const csvBytes = fresh.buffer;
+    res.setHeader('Cache-Control', 'private, no-store');
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(

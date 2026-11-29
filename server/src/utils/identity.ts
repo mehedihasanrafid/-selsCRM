@@ -307,6 +307,9 @@ export async function allocateOrUpdateIdentities(
   }
 
   try {
+    if (!normPhone) {
+      await executeSql(conn, `DELETE FROM identity_registry WHERE canonical_person_id = ? AND identity_type = 'PHONE'`, [personId]);
+    }
     if (normPhone) {
       await executeSql(
         conn,

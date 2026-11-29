@@ -157,3 +157,27 @@ export function buildOwnerScopeSql(
     params: [...ids],
   };
 }
+
+/** Parent-linked work never grants access to the customer record by itself. */
+export function buildParentScopeSql(actor: ActorContext, alias: string): {sql: string; params: any[]} {
+  const params: any[] = [];
+  const conditions = (['lead','contact','company','deal'] as const).map(type => {
+    const table = type === 'company' ? 'companies' : `${type}s`;
+    const scope = buildOwnerScopeSql(actor, 'parent.owner_id');
+    params.push(...scope.params);
+    return `(${alias}.entity_type = '${type}' AND EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = ${alias}.entity_id AND parent.deleted_at IS NULL AND ${scope.sql}))`;
+  });
+  return {sql:`((${alias}.entity_type IS NULL AND ${alias}.entity_id IS NULL) OR ${conditions.join(' OR ')})`, params};
+}
+
+export async function recipientCanAccessRecord(executor: DbExecutor, recipientId:string, entityType:string, entityId:string, mustOwn=false): Promise<boolean> {
+  const table=({lead:'leads',contact:'contacts',company:'companies',deal:'deals'} as Record<string,string>)[entityType];
+  if(!table||!entityId)return false;
+  const person=await queryRows<any>(executor,'SELECT * FROM users WHERE id = ? AND status = \'active\'',[recipientId]);
+  if(!person[0])return false;
+  const record=await queryRows<any>(executor,`SELECT owner_id FROM ${table} WHERE id = ? AND deleted_at IS NULL`,[entityId]);
+  if(!record[0]||mustOwn&&record[0].owner_id!==recipientId)return false;
+  const user=person[0];
+  const actor=await buildActorContext(executor,{id:user.id,name:user.name,email:user.email,avatar:'',role:user.role,teamId:user.team_id,teamName:'',status:'active',version:Number(user.version)},'dispatch-check','','dispatch-check');
+  return canAccessOwner(actor,record[0].owner_id);
+}

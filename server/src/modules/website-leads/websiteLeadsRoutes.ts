@@ -43,7 +43,7 @@ websiteLeadsRouter.post(
 
       // If X-Webhook-Secret header is provided, verify it matches env.WEBSITE_LEAD_WEBHOOK_SECRET
       const suppliedSecret = req.header('x-webhook-secret');
-      if (suppliedSecret !== undefined && suppliedSecret !== env.WEBSITE_LEAD_WEBHOOK_SECRET) {
+      if ((env.NODE_ENV === 'production' || suppliedSecret !== undefined) && suppliedSecret !== env.WEBSITE_LEAD_WEBHOOK_SECRET) {
         throw AppError.unauthenticated('Invalid website webhook secret.');
       }
 

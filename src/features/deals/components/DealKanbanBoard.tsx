@@ -5,8 +5,10 @@ import { formatBDT, formatDate } from '../../../shared/utils/formatters';
 import { Deal, Pipeline } from '../../../types';
 
 interface DealKanbanBoardProps {
+  stageSummaries?: Record<string,{count:number;totalValue:number}>;
   activePipeline: Pipeline;
   filteredDeals: Deal[];
+  onStageChange: (dealId: string, stageId: string) => Promise<void>;
   onDragStart: (e: React.DragEvent, dealId: string) => void;
   onDragOver: (e: React.DragEvent) => void;
   onDrop: (e: React.DragEvent, targetStageId: string) => void;
@@ -26,8 +28,10 @@ const getHeaderTint = (stageName: string, isWon?: boolean, isLost?: boolean) => 
 };
 
 export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
+  stageSummaries,
   activePipeline,
   filteredDeals,
+  onStageChange,
   onDragStart,
   onDragOver,
   onDrop,
@@ -40,7 +44,7 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
       <div className="flex gap-3.5 min-w-[1120px]">
         {activePipeline.stages.map((stage) => {
           const stageDeals = filteredDeals.filter((d) => d.stageId === stage.id);
-          const stageTotal = stageDeals.reduce((sum, d) => sum + d.value, 0);
+          const stageTotal = stageSummaries?.[stage.id]?.totalValue ?? stageDeals.reduce((sum, d) => sum + d.value, 0);
           const tintClass = getHeaderTint(stage.name, stage.isWon, stage.isLost);
 
           return (
@@ -54,7 +58,7 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
               <div className={`p-2.5 rounded-[5px] border mb-2.5 ${tintClass}`}>
                 <div className="font-bold text-xs flex items-center justify-between">
                   <span>
-                    {stage.name} ({stageDeals.length})
+                    {stage.name} ({stageSummaries?.[stage.id]?.count ?? stageDeals.length})
                   </span>
                   <button
                     onClick={() => onQuickAddDealToStage(stage.id)}
@@ -80,6 +84,10 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
                   <div
                     key={deal.id}
                     draggable
+                    role="link"
+                    tabIndex={0}
+                    aria-label={`Open ${deal.title}`}
+                    onKeyDown={(event) => { if(event.target === event.currentTarget && event.key === 'Enter') navigate(`/deals/${deal.id}`); }}
                     onDragStart={(e) => onDragStart(e, deal.id)}
                     onClick={() => navigate(`/deals/${deal.id}`)}
                     className="bg-white border border-[#DCE1EE] hover:border-[#6558DC] rounded-[5px] p-3 shadow-2xs cursor-pointer active:cursor-grabbing transition-all space-y-1.5"
@@ -112,6 +120,12 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
                       <span>{deal.ownerName.split(' ')[0]}</span>
                       <span>{formatDate(deal.expectedClose)}</span>
                     </div>
+                    <select aria-label={`Move ${deal.title} to stage`} value={deal.stageId}
+                      className="w-full border border-[#DCE1EE] rounded px-1.5 py-1 text-[10px] text-[#667085] bg-white"
+                      onClick={event=>event.stopPropagation()} onKeyDown={event=>event.stopPropagation()}
+                      onChange={event=>void onStageChange(deal.id, event.target.value)}>
+                      {activePipeline.stages.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}
+                    </select>
                     {deal.lossReason && (
                       <div className="text-[10px] text-[#DB5867] bg-[#FFF5F5] px-1.5 py-0.5 rounded font-semibold">
                         Lost: {deal.lossReason}

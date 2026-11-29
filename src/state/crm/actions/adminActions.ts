@@ -167,62 +167,9 @@ export function createAdminActions(deps: {
     showToast('Pipeline stages updated');
   };
 
-  const runBulkImport = (
-    fileName: string,
-    policy: 'skip' | 'update' | 'create_anyway',
-    sampleRowsCount = 250
-  ): ImportJob => {
-    const newLeadSample: Lead = {
-      id: `lead-imp-${Date.now()}`,
-      name: 'Ziaur Rahman (Imported)',
-      company: 'Bengal Logistics Ltd.',
-      phone: '01766-554433',
-      email: 'zia@bengallogistics.bd',
-      source: 'Trade Fair',
-      status: 'New',
-      leadScore: 80,
-      estimatedBudget: 950000,
-      ownerId: currentUser.id,
-      ownerName: currentUser.name,
-      created: new Date().toISOString(),
-      tags: ['Imported Batch'],
-    };
-    setLeads((prev) => [newLeadSample, ...prev]);
-
-    const job: ImportJob = {
-      id: `job-${Date.now()}`,
-      fileName,
-      startedAt: new Date().toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-      }),
-      status: 'completed',
-      policy,
-      totalRows: sampleRowsCount,
-      importedRows: policy === 'create_anyway' ? sampleRowsCount - 1 : sampleRowsCount - 14,
-      updatedRows: policy === 'update' ? 12 : 0,
-      skippedRows: policy === 'skip' ? 12 : 0,
-      failedRows: 2,
-      errors: [
-        {
-          row: 19,
-          reason: 'Invalid BD Phone Number (+880 check failed)',
-          rawData: 'Karim,Delta Group,999123,karim@delta.com',
-        },
-        {
-          row: 104,
-          reason: 'Missing Mandatory Lead Name',
-          rawData: ',Orion Pharma,01711223344,info@orion.com',
-        },
-      ],
-    };
-    setImportJobs((prev) => [job, ...prev]);
-    showToast(`Import job "${fileName}" completed (${job.importedRows} imported)`);
-    return job;
+  const runBulkImport = (_fileName: string, _policy: 'skip' | 'update' | 'create_anyway', _sampleRowsCount?: number) => {
+    showToast('Choose a CSV file in the import wizard.', 'info');
+    return false as const;
   };
 
   const toggleAutomation = (id: string) => {

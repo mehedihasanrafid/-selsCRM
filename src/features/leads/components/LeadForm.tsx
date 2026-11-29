@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
@@ -24,7 +25,7 @@ interface LeadFormProps {
   currentUser: User;
   customFields: CustomField[];
   checkDuplicate: (phone: string, email: string) => DuplicateMatch | null;
-  onAddLead: (lead: Omit<Lead, 'id' | 'created'>) => LeadSaveResult;
+  onAddLead: CRMContextType['addLead'];
 }
 
 export const LeadForm: React.FC<LeadFormProps> = ({
@@ -59,12 +60,12 @@ export const LeadForm: React.FC<LeadFormProps> = ({
   const changeForm: typeof setLeadForm = (value) => { setLeadForm(value); setErrors({}); setSaveDuplicate(null); };
   const duplicateMatch = saveDuplicate || checkDuplicate(leadForm.phone, leadForm.email);
 
-  const handleCreateLead = (e: React.FormEvent) => {
+  const handleCreateLead = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting.current) return;
     submitting.current = true;
     const owner = users.find((u) => u.id === leadForm.ownerId);
-    const result = onAddLead({
+    const result = await onAddLead({
       name: leadForm.name,
       company: leadForm.company,
       designation: leadForm.designation,

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Sparkles, ChevronDown, RotateCcw, Database } from 'lucide-react';
+import { CRM_DATA_MODE } from '../../services/api/apiClient';
+import { Sparkles, ChevronDown, RotateCcw } from 'lucide-react';
 import { User, UserRole } from '../../types';
 import { cn } from '../../shared/utils/formatters';
 
@@ -9,7 +10,6 @@ interface PersonaScopeControlsProps {
   onSetScopeMode: (mode: 'all' | 'role_strict') => void;
   onSwitchRole: (role: UserRole) => void;
   onResetSeedData: () => void;
-  onExportDatabaseSeedJSON: () => void;
   open: boolean;
   onToggleOpen: () => void;
   onClose: () => void;
@@ -21,7 +21,6 @@ export const PersonaScopeControls: React.FC<PersonaScopeControlsProps> = ({
   onSetScopeMode,
   onSwitchRole,
   onResetSeedData,
-  onExportDatabaseSeedJSON,
   open,
   onToggleOpen,
   onClose,
@@ -31,6 +30,7 @@ export const PersonaScopeControls: React.FC<PersonaScopeControlsProps> = ({
     onClose();
   };
 
+  if (CRM_DATA_MODE === 'api') return <span className="text-xs text-[#667085]">{currentUser.role === 'admin' ? 'Company access' : currentUser.role === 'manager' ? 'Team access' : 'My records'}</span>;
   return (
     <div className="relative">
       <button
@@ -135,16 +135,7 @@ export const PersonaScopeControls: React.FC<PersonaScopeControlsProps> = ({
               <RotateCcw className="w-3 h-3" />
               <span>Reset Seed Data</span>
             </button>
-            <button
-              onClick={() => {
-                onExportDatabaseSeedJSON();
-                onClose();
-              }}
-              className="flex items-center gap-1 text-[11px] font-semibold text-[#6558DC] hover:underline cursor-pointer"
-            >
-              <Database className="w-3 h-3" />
-              <span>Download JSON</span>
-            </button>
+
           </div>
         </div>
       )}

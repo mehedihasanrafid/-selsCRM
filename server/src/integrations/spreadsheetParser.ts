@@ -37,7 +37,10 @@ export function parseSpreadsheetBuffer(fileName: string, buffer: Buffer): Parsed
     throw AppError.validation('Import file must contain a header row and at least one data row.');
   }
 
-  const headers = nonEmptyRows[0].map((h) => h.trim()).filter(Boolean);
+  const headers = nonEmptyRows[0].map((h) => h.trim());
+  if (headers.some((header) => !header) || new Set(headers.map((h) => h.toLowerCase())).size !== headers.length) {
+    throw AppError.validation('Every column needs a unique, non-empty header.');
+  }
   if (headers.length === 0) {
     throw AppError.validation('Import file header row is empty.');
   }
@@ -103,6 +106,7 @@ export function parseCsvString(raw: string): string[][] {
     }
   }
 
+  if (inQuotes) throw AppError.validation('CSV contains an unterminated quoted value.');
   if (currentCell.length > 0 || currentRow.length > 0) {
     currentRow.push(currentCell);
     rows.push(currentRow);
@@ -121,35 +125,45 @@ function decodeXmlEntities(str: string): string {
 }
 
 function extractZipEntries(buffer: Buffer): Map<string, Buffer> {
-  if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
-    throw AppError.validation('Invalid XLSX file: not a valid ZIP archive.');
+  const invalid = (message: string): never => { throw AppError.validation(`Invalid XLSX file: ${message}`); };
+  const maxInflated = 32 * 1024 * 1024;
+  // The central directory has authoritative sizes, including ZIPs with streaming data descriptors.
+  let end = -1;
+  for (let offset = buffer.length - 22; offset >= Math.max(0, buffer.length - 65557); offset--) {
+    if (buffer.readUInt32LE(offset) === 0x06054b50 && offset + 22 + buffer.readUInt16LE(offset + 20) === buffer.length) { end = offset; break; }
   }
-
+  if (end < 0) return invalid('ZIP directory not found.');
+  const count = buffer.readUInt16LE(end + 10);
+  const directorySize = buffer.readUInt32LE(end + 12);
+  let offset = buffer.readUInt32LE(end + 16);
+  if (count > 1024 || count === 0 || buffer.readUInt16LE(end + 4) || buffer.readUInt16LE(end + 6) || offset + directorySize > end) return invalid('unsupported archive size or format.');
   const entries = new Map<string, Buffer>();
-  let offset = 0;
-
-  while (offset + 30 <= buffer.length) {
-    const sig = buffer.readUInt32LE(offset);
-    if (sig !== 0x04034b50) break; // Local file header signature
-
-    const compression = buffer.readUInt16LE(offset + 8);
-    const compressedSize = buffer.readUInt32LE(offset + 18);
-    const fileNameLen = buffer.readUInt16LE(offset + 26);
-    const extraLen = buffer.readUInt16LE(offset + 28);
-    const name = buffer.subarray(offset + 30, offset + 30 + fileNameLen).toString('utf8');
-    const dataStart = offset + 30 + fileNameLen + extraLen;
+  let inflatedBytes = 0;
+  for (let index = 0; index < count; index++) {
+    if (offset + 46 > end || buffer.readUInt32LE(offset) !== 0x02014b50) return invalid('damaged ZIP directory.');
+    const flags = buffer.readUInt16LE(offset + 8);
+    const compression = buffer.readUInt16LE(offset + 10);
+    const compressedSize = buffer.readUInt32LE(offset + 20);
+    const uncompressedSize = buffer.readUInt32LE(offset + 24);
+    const fileNameLen = buffer.readUInt16LE(offset + 28);
+    const extraLen = buffer.readUInt16LE(offset + 30);
+    const commentLen = buffer.readUInt16LE(offset + 32);
+    const localOffset = buffer.readUInt32LE(offset + 42);
+    if (offset + 46 + fileNameLen + extraLen + commentLen > end || flags & 1 || ![0, 8].includes(compression)) return invalid('encrypted or unsupported ZIP entry.');
+    const name = buffer.subarray(offset + 46, offset + 46 + fileNameLen).toString('utf8');
+    if (entries.has(name) || uncompressedSize > maxInflated - inflatedBytes || localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) return invalid('duplicate entry or archive expansion limit exceeded.');
+    const dataStart = localOffset + 30 + buffer.readUInt16LE(localOffset + 26) + buffer.readUInt16LE(localOffset + 28);
     const dataEnd = dataStart + compressedSize;
-
-    if (dataEnd > buffer.length) break;
-    const rawData = buffer.subarray(dataStart, dataEnd);
-    if (compression === 0) {
-      entries.set(name, rawData);
-    } else if (compression === 8) {
-      entries.set(name, zlib.inflateRawSync(rawData));
-    }
-    offset = dataEnd;
+    if (dataEnd > buffer.length || dataEnd > buffer.readUInt32LE(end + 16)) return invalid('truncated ZIP entry.');
+    const compressed = buffer.subarray(dataStart, dataEnd);
+    let data: Buffer;
+    try { data = compression === 0 ? compressed : zlib.inflateRawSync(compressed, {maxOutputLength: Math.max(1, maxInflated - inflatedBytes)}); }
+    catch { return invalid('damaged or excessively expanded ZIP entry.'); }
+    if (data.length !== uncompressedSize) return invalid('incorrect ZIP entry size.');
+    inflatedBytes += data.length;
+    entries.set(name, data);
+    offset += 46 + fileNameLen + extraLen + commentLen;
   }
-
   return entries;
 }
 
@@ -190,6 +204,7 @@ export function parseXlsxBuffer(buffer: Buffer): string[][] {
   const rowMatches = sheetXml.match(/<row[\s\S]*?<\/row>/g) || [];
   const grid: string[][] = [];
 
+  if (rowMatches.length > MAX_IMPORT_ROWS + 1) throw AppError.validation('Import exceeds the 10,000-row limit.');
   for (const rowXml of rowMatches) {
     const cellMatches = rowXml.match(/<c\b[\s\S]*?(?:\/>|<\/c>)/g) || [];
     const rowCells: string[] = [];
@@ -197,6 +212,7 @@ export function parseXlsxBuffer(buffer: Buffer): string[][] {
       const refMatch = cellXml.match(/\br="([A-Z]+\d+)"/i);
       const typeMatch = cellXml.match(/\bt="([^"]+)"/);
       const colIdx = refMatch ? colRefToIndex(refMatch[1]) : rowCells.length;
+      if (colIdx > 255) throw AppError.validation('Imports support a maximum of 256 columns.');
       const cellType = typeMatch ? typeMatch[1] : '';
 
       let val = '';

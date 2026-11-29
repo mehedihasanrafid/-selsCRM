@@ -224,7 +224,7 @@ auditTrashAutomationsRouter.post(
         }
 
         // Revalidate identity uniqueness for leads and contacts before restoring
-        if (entityType === 'lead') {
+        if (entityType === 'lead' && !row.converted_at) {
           await allocateOrUpdateIdentities(conn, {
             canonicalPersonId: row.canonical_person_id,
             primaryName: row.name,

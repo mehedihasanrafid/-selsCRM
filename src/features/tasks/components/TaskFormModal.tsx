@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React, { useState, useEffect } from 'react';
 import { Modal, TextInput, Select, Button } from '../../../shared/ui';
 import { Task, TaskSaveResult, User } from '../../../types';
@@ -13,7 +14,7 @@ interface TaskFormModalProps {
   initialAssigneeId?: string;
   relatedRecord?: Task['relatedRecord'];
   relatedRecords?: NonNullable<Task['relatedRecord']>[];
-  onAddTask: (task: Omit<Task, 'id'>) => TaskSaveResult;
+  onAddTask: CRMContextType['addTask'];
 }
 
 export const TaskFormModal: React.FC<TaskFormModalProps> = ({
@@ -47,13 +48,13 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
     setRecordKey(relatedRecord ? `${relatedRecord.type}:${relatedRecord.id}` : '');
   }, [isOpen, currentUser.id, initialDueDate, initialAssigneeId, relatedRecord?.id, relatedRecord?.type]);
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) { setError('Enter a task title.'); return; }
     const assignee = users.find((u) => u.id === taskAssigneeId) || currentUser;
     const scheduleError = taskScheduleError(taskDate, taskTime);
     if (scheduleError) { setError(scheduleError); return; }
-    const result = onAddTask({
+    const result = await onAddTask({
       title: taskTitle.trim(),
       description: taskDesc,
       dueTime: taskTime,

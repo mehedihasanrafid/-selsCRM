@@ -1,4 +1,5 @@
 import React from 'react';
+import { CRM_DATA_MODE } from '../../services/api/apiClient';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -52,6 +53,7 @@ export const MobileHeader: React.FC<{
             <span className="w-1 h-4 bg-[#38BDF8] rounded-xs" />
           </div>
           SalesDesk CRM
+          {CRM_DATA_MODE === 'demo' && <span role="status" title="Demo changes are saved in this browser" className="rounded bg-[#6558DC]/10 px-1.5 py-0.5 text-[9px] font-semibold text-[#6558DC]">Demo</span>}
         </div>
       </div>
       <div className="flex items-center gap-1.5">

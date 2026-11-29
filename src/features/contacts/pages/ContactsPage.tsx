@@ -1,3 +1,4 @@
+import {useServerList} from '../../../shared/hooks/useServerList';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Download, GitMerge, Trash2 } from 'lucide-react';
@@ -9,6 +10,7 @@ import { ContactMergeModal } from '../components/ContactMergeModal';
 
 export const ContactsPage: React.FC = () => {
   const {
+    mode,
     visibleContacts,
     visibleCompanies,
     users,
@@ -25,13 +27,15 @@ export const ContactsPage: React.FC = () => {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isMergeOpen, setIsMergeOpen] = useState(false);
 
-  const filtered = visibleContacts.filter(
+  const demoFiltered = visibleContacts.filter(
     (c) =>
       c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.companyName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.phone.includes(searchTerm)
   );
+  const list = useServerList('contacts',{search:searchTerm},demoFiltered);
+  const filtered = list.rows;
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
@@ -42,7 +46,7 @@ export const ContactsPage: React.FC = () => {
               Contacts Directory
             </h1>
             <Badge variant="primary" size="sm">
-              D12 · {filtered.length} Contacts
+              D12 · {list.total} Contacts
             </Badge>
           </div>
           <p className="text-xs md:text-sm text-[#667085] mt-0.5">
@@ -65,7 +69,7 @@ export const ContactsPage: React.FC = () => {
             size="sm"
             variant="outline"
             icon={<Download className="w-3.5 h-3.5" />}
-            onClick={() =>
+            onClick={() => mode === 'api' ? list.exportRows() :
               exportToCSV(
                 'salesdesk_contacts.csv',
                 filtered.map((c) => ({
@@ -150,7 +154,7 @@ export const ContactsPage: React.FC = () => {
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
-                      onClick={() => deleteContact(c.id)}
+                      onClick={async () => await deleteContact(c.id)}
                       className="p-1 text-[#667085] hover:text-[#DB5867] rounded cursor-pointer"
                       title="Soft Delete Contact"
                     >
@@ -185,6 +189,7 @@ export const ContactsPage: React.FC = () => {
       </Card>
 
       {/* D14: ADD CONTACT MODAL */}
+      {list.controls}
       <ContactFormModal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}

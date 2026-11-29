@@ -109,9 +109,8 @@ usersTeamsRouter.post('/users', requireAuth, requireRoles('admin'), async (req, 
     const email = normalizeEmail(req.body?.email);
     const role = req.body?.role;
     const teamId = typeof req.body?.teamId === 'string' ? req.body.teamId.trim() : '';
-    const password = typeof req.body?.password === 'string' && req.body.password.length >= 8
-      ? req.body.password
-      : 'SalesDesk#2026';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 8) throw AppError.validation('An initial password of at least 8 characters is required.', {password:'Enter a password of at least 8 characters.'});
     const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
     const designation = typeof req.body?.designation === 'string' ? req.body.designation.trim() : '';
     const targetThisMonth = req.body?.targetThisMonth !== undefined ? normalizeDecimalString(req.body.targetThisMonth) : '1000000.00';
@@ -424,6 +423,7 @@ usersTeamsRouter.post(
           [replacementUser.id, actor.user.id, targetUser.id]
         );
 
+        const reassignedTasks = await queryRows<any>(conn, `SELECT id FROM tasks WHERE assignee_id = ? AND status != 'completed' FOR UPDATE`, [targetUser.id]);
         // 3. Reassign unfinished tasks and increment schedule_version so queued reminders for old user are invalidated
         const tasksRes = await executeSql(
           conn,
@@ -441,6 +441,11 @@ usersTeamsRouter.post(
            WHERE recipient_id = ? AND status = 'pending'`,
           [targetUser.id]
         );
+
+        const replacementTasks = reassignedTasks.length ? await queryRows<any>(conn, `SELECT id, schedule_version, assignee_id, due_at FROM tasks WHERE id IN (${reassignedTasks.map(()=>'?').join(',')})`, reassignedTasks.map(task=>task.id)) : [];
+        for (const task of replacementTasks) {
+          await enqueueOutboxEvent(conn, 'TASK_REMINDER_SCHEDULE', {taskId:task.id, scheduleVersion:Number(task.schedule_version), assigneeId:task.assignee_id}, new Date(Math.max(Date.now(), new Date(task.due_at).getTime()-30*60*1000)));
+        }
 
         // 4. Reassign scheduled future meetings and active contacts/companies
         const meetingsRes = await executeSql(

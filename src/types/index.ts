@@ -1,6 +1,7 @@
 export type UserRole = 'admin' | 'manager' | 'executive';
 
 export interface User {
+  version?: number;
   id: string;
   name: string;
   email: string;
@@ -16,6 +17,7 @@ export interface User {
 }
 
 export interface Team {
+  version?: number;
   id: string;
   name: string;
   managerId: string;
@@ -69,6 +71,7 @@ export interface Lead {
 }
 
 export interface Contact {
+  version?: number;
   id: string;
   name: string;
   phone: string;
@@ -88,6 +91,7 @@ export interface Contact {
 }
 
 export interface Company {
+  version?: number;
   id: string;
   name: string;
   phone: string;
@@ -119,6 +123,7 @@ export interface DealStage {
 }
 
 export interface Pipeline {
+  version?: number;
   id: string;
   name: string;
   isDefault: boolean;
@@ -160,6 +165,7 @@ export interface Deal {
 export interface TaskSaveResult { success: boolean; error?: string }
 
 export interface Task {
+  version?: number;
   id: string;
   title: string;
   description?: string;
@@ -178,6 +184,7 @@ export interface Task {
 }
 
 export interface Meeting {
+  version?: number;
   id: string;
   title: string;
   date: string;
@@ -199,6 +206,8 @@ export interface Meeting {
 
 export interface Attachment {
   id: string;
+  contentBase64?: string;
+  downloadUrl?: string;
   fileName: string;
   fileSize: number; // bytes, max 10MB
   fileType: string;

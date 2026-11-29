@@ -1,3 +1,4 @@
+import { useCRM } from '../../../state/crm/useCRM';
 import { useState, useEffect, useMemo } from 'react';
 import { Lead, User } from '../../../types';
 import {
@@ -21,6 +22,8 @@ export function useLeadList(params: {
   currentUserId: string;
 }) {
   const { visibleLeads, users, currentUserId } = params;
+  const { mode, loadLeads, leadMeta } = useCRM();
+  const isApi = mode === 'api';
 
   const [filters, setFilters] = useState<LeadFilters>({ ...DEFAULT_LEAD_FILTERS });
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
@@ -47,8 +50,8 @@ export function useLeadList(params: {
   const dateNow = new Date(`${today}T12:00:00+06:00`);
 
   const filteredLeads = useMemo(
-    () => filterLeads(visibleLeads, filters, dateNow),
-    [visibleLeads, filters, today]
+    () => isApi ? visibleLeads : filterLeads(visibleLeads, filters, dateNow),
+    [visibleLeads, filters, today, isApi]
   );
 
   const draftCount = filterDrawerOpen
@@ -96,9 +99,16 @@ export function useLeadList(params: {
 
   const mobileFilterCount = filterChips.filter((chip) => chip.id !== 'search').length;
 
-  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
+  useEffect(() => {
+    if (!isApi || !loadLeads || dateError) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {void loadLeads(new URLSearchParams({...filters,page:String(currentPage),pageSize:String(pageSize)}).toString(),controller.signal);},200);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  }, [isApi,loadLeads,filters,currentPage,pageSize,dateError]);
+  const filteredCount = isApi ? leadMeta?.total || 0 : filteredLeads.length;
+  const totalPages = isApi ? leadMeta?.totalPages || 1 : Math.max(1, Math.ceil(filteredLeads.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedLeads = filteredLeads.slice(
+  const paginatedLeads = isApi ? filteredLeads : filteredLeads.slice(
     (safePage - 1) * pageSize,
     safePage * pageSize
   );
@@ -122,6 +132,7 @@ export function useLeadList(params: {
   };
 
   return {
+    filteredCount,
     filters,
     setFilters,
     filterDrawerOpen,

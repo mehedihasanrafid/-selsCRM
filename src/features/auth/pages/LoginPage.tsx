@@ -6,15 +6,16 @@ import { Button, Badge } from '../../../shared/ui';
 import { UserRole } from '../../../types';
 
 export const LoginPage: React.FC = () => {
-  const { login } = useCRM();
+  const { login, mode, sessionError } = useCRM();
   const navigate = useNavigate();
 
+  const [submitting,setSubmitting] = useState(false);
   const [email, setEmail] = useState('farhad@salesdesk.com');
-  const [password, setPassword] = useState('••••••••••••');
+  const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.includes('@')) {
       setError('Please enter a valid corporate email address.');
@@ -24,16 +25,20 @@ export const LoginPage: React.FC = () => {
       setError('Password must be at least 4 characters.');
       return;
     }
-    const ok = login(email);
+    if(submitting)return;
+    setSubmitting(true);setError('');
+    const ok = await login(email, password);
+    setSubmitting(false);
     if (!ok) {
-      setError('No active user account matches that email. Use one of the demo accounts below.');
+      setError(sessionError || 'Sign-in failed. Check your email and password.');
       return;
     }
     navigate('/dashboard');
   };
 
-  const handleQuickDemo = (demoEmail: string, role: UserRole) => {
-    login(demoEmail, role);
+  const handleQuickDemo = async (demoEmail: string, role: UserRole) => {
+    if (mode === 'api') return;
+    await login(demoEmail, role);
     navigate('/dashboard');
   };
 
@@ -104,11 +109,11 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          <Button type="submit" size="lg" className="w-full">
-            Sign In to SalesDesk
+          <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+            {submitting ? 'Signing in…' : 'Sign In to SalesDesk'}
           </Button>
 
-          <div className="pt-4 border-t border-[#DCE1EE]">
+          {mode !== 'api' && <div className="pt-4 border-t border-[#DCE1EE]">
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#667085] mb-2 text-center">
               Quick Demo Role Sign-In
             </div>
@@ -153,7 +158,7 @@ export const LoginPage: React.FC = () => {
                 <Badge variant="success">Admin</Badge>
               </button>
             </div>
-          </div>
+          </div>}
         </form>
       </div>
     </div>

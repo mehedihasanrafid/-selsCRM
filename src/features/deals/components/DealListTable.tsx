@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
@@ -8,7 +9,7 @@ import { Deal, Pipeline } from '../../../types';
 interface DealListTableProps {
   filteredDeals: Deal[];
   activePipeline: Pipeline;
-  onDeleteDeal: (id: string) => void;
+  onDeleteDeal: CRMContextType['deleteDeal'];
 }
 
 export const DealListTable: React.FC<DealListTableProps> = ({
@@ -73,7 +74,7 @@ export const DealListTable: React.FC<DealListTableProps> = ({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
-                      onClick={() => onDeleteDeal(d.id)}
+                      onClick={async () => await onDeleteDeal(d.id)}
                       className="p-1 text-[#667085] hover:text-[#DB5867] rounded cursor-pointer"
                       title="Soft Delete Deal"
                     >

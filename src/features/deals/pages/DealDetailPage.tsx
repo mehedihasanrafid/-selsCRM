@@ -1,3 +1,4 @@
+import { useEffect as useRecordEffect } from 'react';
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Trash2, Edit } from 'lucide-react';
@@ -23,6 +24,8 @@ import { DealQuotationBuilder, QuoteLineItem } from '../components/DealQuotation
 
 export const DealDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const { ensureRecord } = useCRM();
+  useRecordEffect(() => { if (id) void ensureRecord?.('deals', id); }, [id, ensureRecord]);
   const navigate = useNavigate();
   const {
     visibleDeals,
@@ -108,25 +111,8 @@ export const DealDetailPage: React.FC = () => {
   const quoteVatAmt = Math.round((quoteTaxable * vatPct) / 100);
   const quoteGrandTotal = quoteTaxable + quoteVatAmt;
 
-  const handleSyncQuoteToDeal = () => {
-    updateDeal(deal.id, { value: quoteGrandTotal });
-    uploadAttachment({
-      fileName: `Commercial_Quotation_${deal.companyName.replace(/\s+/g, '_')}_${new Date()
-        .toISOString()
-        .slice(0, 10)}.pdf`,
-      fileSize: 1420000,
-      fileType: 'application/pdf',
-      entityType: 'deal',
-      entityId: deal.id,
-    });
-    logActivity({
-      type: 'note',
-      title: `Generated Commercial Quotation (${formatBDT(quoteGrandTotal)})`,
-      description: `Line items: ${quoteItems.length} · Discount: ${discountPct}% · VAT: ${vatPct}%. PDF attached to deal.`,
-      actorId: currentUser.id,
-      actorName: currentUser.name,
-      relatedRecord: { type: 'deal', id: deal.id, title: deal.title },
-    });
+  const handleSyncQuoteToDeal = async () => {
+    if ((await updateDeal(deal.id, { value: quoteGrandTotal })) === false) return;
   };
 
   const pipeline =
@@ -137,14 +123,14 @@ export const DealDetailPage: React.FC = () => {
   );
   const dealTasks = visibleTasks.filter((t) => t.relatedRecord?.id === deal.id);
 
-  const handleStageClick = (stageId: string) => {
+  const handleStageClick = async (stageId: string) => {
     const target = pipeline.stages.find((s) => s.id === stageId);
     if (target?.isWon) {
-      markDealWon(deal.id);
+      if ((await markDealWon(deal.id)) === false) return;
     } else if (target?.isLost) {
       setIsLostModalOpen(true);
     } else {
-      moveDealStage(deal.id, stageId);
+      if (!(await moveDealStage(deal.id, stageId)).success) return;
     }
   };
 
@@ -209,7 +195,7 @@ export const DealDetailPage: React.FC = () => {
             <Button
               size="sm"
               variant="success"
-              onClick={() => markDealWon(deal.id)}
+              onClick={async () => await markDealWon(deal.id)}
             >
               Mark Won
             </Button>
@@ -237,8 +223,8 @@ export const DealDetailPage: React.FC = () => {
               variant="ghost"
               className="text-[#DB5867]"
               icon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={() => {
-                deleteDeal(deal.id);
+              onClick={async () => {
+                if ((await deleteDeal(deal.id)) === false) return;
                 navigate('/deals');
               }}
             >
@@ -357,7 +343,7 @@ export const DealDetailPage: React.FC = () => {
                 >
                   <span className="text-[#667085]">{cf.label}</span>
                   <span className="font-semibold text-[#18213D]">
-                    {deal.customFields?.[cf.name] || '12'}
+                    {String(deal.customFields?.[cf.name] ?? '—')}
                   </span>
                 </div>
               ))}
@@ -424,7 +410,7 @@ export const DealDetailPage: React.FC = () => {
                 <input
                   type="checkbox"
                   checked={t.status === 'completed'}
-                  onChange={() => toggleTaskComplete(t.id)}
+                  onChange={async () => await toggleTaskComplete(t.id)}
                   className="rounded text-[#6558DC]"
                 />
                 <span className="font-semibold text-[#18213D]">{t.title}</span>
@@ -470,8 +456,8 @@ export const DealDetailPage: React.FC = () => {
             </Button>
             <Button
               variant="danger"
-              onClick={() => {
-                markDealLost(deal.id, lossReason);
+              onClick={async () => {
+                if ((await markDealLost(deal.id, lossReason)) === false) return;
                 setIsLostModalOpen(false);
               }}
             >
@@ -488,16 +474,16 @@ export const DealDetailPage: React.FC = () => {
         maxWidth="lg"
       >
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            logActivity({
+            if ((await logActivity({
               type: actType,
               title: `${actType.toUpperCase()} — ${deal.title}`,
               description: actDesc,
               actorId: currentUser.id,
               actorName: currentUser.name,
               relatedRecord: { type: 'deal', id: deal.id, title: deal.title },
-            });
+            })) === false) return;
             setActDesc('');
             setIsLogActOpen(false);
           }}
@@ -547,9 +533,9 @@ export const DealDetailPage: React.FC = () => {
 
       <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit Deal">
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            updateDeal(deal.id, { title: editTitle, value: Number(editValue) });
+            if ((await updateDeal(deal.id, { title: editTitle, value: Number(editValue) })) === false) return;
             setIsEditOpen(false);
           }}
           className="space-y-4"

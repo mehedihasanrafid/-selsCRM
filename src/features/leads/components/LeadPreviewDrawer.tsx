@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
@@ -8,7 +9,7 @@ import { Lead } from '../../../types';
 interface LeadPreviewDrawerProps {
   previewLead: Lead | null;
   onClose: () => void;
-  onUpdateLead: (id: string, updates: Partial<Lead>) => void;
+  onUpdateLead: CRMContextType['updateLead'];
 }
 
 export const LeadPreviewDrawer: React.FC<LeadPreviewDrawerProps> = ({
@@ -91,7 +92,7 @@ export const LeadPreviewDrawer: React.FC<LeadPreviewDrawerProps> = ({
               {(['New', 'Contacted', 'Qualified', 'Unqualified'] as const).map((st) => (
                 <button
                   key={st}
-                  onClick={() => onUpdateLead(previewLead.id, { status: st })}
+                  onClick={async () => await onUpdateLead(previewLead.id, { status: st })}
                   className={`py-1.5 px-2 rounded text-[11px] font-semibold cursor-pointer border ${
                     previewLead.status === st
                       ? 'bg-[#6558DC] text-white border-[#6558DC]'

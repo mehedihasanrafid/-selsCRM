@@ -1,3 +1,4 @@
+import { useEffect as useRecordEffect } from 'react';
 import { formatDateTime } from '../../../shared/utils/formatters';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useCRM } from '../../../state/crm/useCRM';
 import {
+  CustomFieldsFormSection,
   Card,
   Button,
   Badge,
@@ -37,6 +39,8 @@ import { formatTaskDue } from '../../../shared/utils/dates';
 
 export const LeadDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const { ensureRecord } = useCRM();
+  useRecordEffect(() => { if (id) void ensureRecord?.('leads', id); }, [id, ensureRecord]);
   const navigate = useNavigate();
   const {
     now,
@@ -77,6 +81,7 @@ export const LeadDetailPage: React.FC = () => {
   const [isAddTaskOpen, setIsAddTaskOpen] = useState(false);
 
   const [convertOpts, setConvertOpts] = useState({
+    companyCustomFields: {} as Record<string,unknown>, contactCustomFields: {} as Record<string,unknown>, dealCustomFields: {} as Record<string,unknown>,
     createContact: true,
     createCompany: true,
     createDeal: true,
@@ -85,7 +90,7 @@ export const LeadDetailPage: React.FC = () => {
     pipelineId: pipelines[0]?.id || 'pipe-1',
   });
 
-  const [newOwnerId, setNewOwnerId] = useState(lead?.ownerId || users[0].id);
+  const [newOwnerId, setNewOwnerId] = useState(lead?.ownerId || users[0]?.id || '');
   const [unqualifyReason, setUnqualifyReason] = useState<LossOrUnqualifyReason>('No Budget');
 
   const [actType, setActType] = useState<'call' | 'meeting' | 'email' | 'note'>('call');
@@ -123,20 +128,21 @@ export const LeadDetailPage: React.FC = () => {
   );
   const leadTasks = visibleTasks.filter((t) => t.relatedRecord?.id === lead.id);
 
-  const handleConvertSubmit = () => {
-    const res = convertLead(lead.id, {
+  const handleConvertSubmit = async () => {
+    const res = await convertLead(lead.id, {
       ...convertOpts,
       dealTitle: convertOpts.dealTitle || `${lead.company} Deal`,
     });
+    if (!res) return;
     setIsConvertOpen(false);
     if (res.dealId) {
       navigate(`/deals/${res.dealId}`);
     }
   };
 
-  const handleLogActivitySubmit = (e: React.FormEvent) => {
+  const handleLogActivitySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    logActivity({
+    if ((await logActivity({
       type: actType,
       title:
         actType === 'call'
@@ -147,17 +153,17 @@ export const LeadDetailPage: React.FC = () => {
       actorName: currentUser.name,
       callOutcome: actType === 'call' ? callOutcome : undefined,
       relatedRecord: { type: 'lead', id: lead.id, title: lead.name },
-    });
+    })) === false) return;
     setActDesc('');
     setIsLogActOpen(false);
   };
 
-  const handleAddTag = (e: React.FormEvent) => {
+  const handleAddTag = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTagInput.trim()) return;
-    updateLead(lead.id, {
+    if (!(await updateLead(lead.id, {
       tags: Array.from(new Set([...(lead.tags || []), newTagInput.trim()])),
-    });
+    })).success) return;
     setNewTagInput('');
   };
 
@@ -225,7 +231,7 @@ export const LeadDetailPage: React.FC = () => {
             </Button>
 
             {lead.status !== 'Qualified' && (
-              <Button size="sm" variant="success" onClick={() => qualifyLead(lead.id)}>
+              <Button size="sm" variant="success" onClick={async () => await qualifyLead(lead.id)}>
                 Qualify
               </Button>
             )}
@@ -266,8 +272,8 @@ export const LeadDetailPage: React.FC = () => {
               variant="ghost"
               className="text-[#DB5867] hover:bg-[#FFF5F5]"
               icon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={() => {
-                deleteLead(lead.id);
+              onClick={async () => {
+                if ((await deleteLead(lead.id)) === false) return;
                 navigate('/leads');
               }}
             >
@@ -345,7 +351,7 @@ export const LeadDetailPage: React.FC = () => {
                 >
                   <span className="text-[#667085]">{cf.label}</span>
                   <span className="font-semibold text-[#18213D]">
-                    {lead.customFields?.[cf.name] || '—'}
+                    {String(lead.customFields?.[cf.name] ?? '—')}
                   </span>
                 </div>
               ))}
@@ -401,7 +407,7 @@ export const LeadDetailPage: React.FC = () => {
               <div className="flex justify-end">
                 <Button
                   size="sm"
-                  onClick={() => updateLead(lead.id, { notes: editNotes })}
+                  onClick={async () => await updateLead(lead.id, { notes: editNotes })}
                 >
                   Save Note
                 </Button>
@@ -477,7 +483,7 @@ export const LeadDetailPage: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={t.status === 'completed'}
-                    onChange={() => toggleTaskComplete(t.id)}
+                    onChange={async () => await toggleTaskComplete(t.id)}
                     className="mt-0.5 rounded text-[#6558DC] cursor-pointer"
                   />
                   <div>
@@ -603,6 +609,7 @@ export const LeadDetailPage: React.FC = () => {
             </div>
           )}
 
+          {(['company','contact','deal'] as const).map(entity=>convertOpts[entity==='company'?'createCompany':entity==='contact'?'createContact':'createDeal'] && <CustomFieldsFormSection key={entity} entityType={entity} fields={customFields} values={convertOpts[`${entity}CustomFields`]} onChange={(name,value)=>setConvertOpts(old=>({...old,[`${entity}CustomFields`]:{...old[`${entity}CustomFields`],[name]:value}}))} />)}
           <div className="flex justify-end gap-2 pt-3 border-t border-[#DCE1EE]">
             <Button variant="outline" onClick={() => setIsConvertOpen(false)}>
               Cancel
@@ -637,8 +644,8 @@ export const LeadDetailPage: React.FC = () => {
             </Button>
             <Button
               variant="primary"
-              onClick={() => {
-                reassignLead(lead.id, newOwnerId);
+              onClick={async () => {
+                if ((await reassignLead(lead.id, newOwnerId)) === false) return;
                 setIsReassignOpen(false);
               }}
             >
@@ -671,8 +678,8 @@ export const LeadDetailPage: React.FC = () => {
             </Button>
             <Button
               variant="danger"
-              onClick={() => {
-                unqualifyLead(lead.id, unqualifyReason);
+              onClick={async () => {
+                if ((await unqualifyLead(lead.id, unqualifyReason)) === false) return;
                 setIsUnqualifyOpen(false);
               }}
             >
@@ -754,9 +761,9 @@ export const LeadDetailPage: React.FC = () => {
         title="Edit Lead Details"
       >
         <form noValidate
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            const result = updateLead(lead.id, {
+            const result = await updateLead(lead.id, {
               name: editName,
               company: editCompany,
               phone: normalizeBDPhone(editPhone),

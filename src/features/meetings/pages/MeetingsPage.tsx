@@ -1,3 +1,4 @@
+import {dhakaDateKey, shiftDate} from '../../../shared/utils/dates';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Calendar, MapPin, Users } from 'lucide-react';
@@ -12,22 +13,23 @@ import {
 export const MeetingsPage: React.FC = () => {
   const { visibleMeetings, addMeeting, logMeetingOutcome, currentUser } = useCRM();
   const navigate = useNavigate();
+  const [weekDate, setWeekDate] = useState(dhakaDateKey(new Date()));
   const [viewMode, setViewMode] = useState<'calendar' | 'agenda'>('calendar');
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [outcomeModalId, setOutcomeModalId] = useState<string | null>(null);
   const [outcomeText, setOutcomeText] = useState('');
 
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState('2026-11-19');
+  const [date, setDate] = useState(dhakaDateKey(new Date()));
   const [startTime, setStartTime] = useState('03:00 PM');
   const [endTime, setEndTime] = useState('04:00 PM');
   const [location, setLocation] = useState('Client Office, Gulshan 2');
   const [attendeeName, setAttendeeName] = useState('');
   const [companyName, setCompanyName] = useState('');
 
-  const handleCreateMeeting = (e: React.FormEvent) => {
+  const handleCreateMeeting = async (e: React.FormEvent) => {
     e.preventDefault();
-    addMeeting({
+    if ((await addMeeting({
       title,
       date,
       startTime,
@@ -38,7 +40,7 @@ export const MeetingsPage: React.FC = () => {
       ownerId: currentUser.id,
       ownerName: currentUser.name,
       status: 'scheduled',
-    });
+    })) === false) return;
     setIsAddOpen(false);
     setTitle('');
   };
@@ -62,6 +64,9 @@ export const MeetingsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={()=>setWeekDate(shiftDate(weekDate,-7))}>Previous</Button>
+          <Button size="sm" variant="outline" onClick={()=>setWeekDate(dhakaDateKey(new Date()))}>Today</Button>
+          <Button size="sm" variant="outline" onClick={()=>setWeekDate(shiftDate(weekDate,7))}>Next</Button>
           <div className="flex items-center bg-white border border-[#DCE1EE] rounded-[5px] p-0.5 shadow-2xs">
             <button
               onClick={() => setViewMode('calendar')}
@@ -97,7 +102,7 @@ export const MeetingsPage: React.FC = () => {
 
       {/* WEEKLY TIME-SLOT CALENDAR GRID VIEW */}
       {viewMode === 'calendar' && (
-        <WeeklyCalendarGrid
+        <WeeklyCalendarGrid weekDate={weekDate}
           visibleMeetings={visibleMeetings}
           onBookSlot={(slotDate, slotTime) => {
             setDate(slotDate);
@@ -198,10 +203,10 @@ export const MeetingsPage: React.FC = () => {
         onClose={() => setOutcomeModalId(null)}
         outcomeText={outcomeText}
         setOutcomeText={setOutcomeText}
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (outcomeModalId) {
-            logMeetingOutcome(outcomeModalId, outcomeText);
+            if ((await logMeetingOutcome(outcomeModalId, outcomeText)) === false) return;
             setOutcomeModalId(null);
           }
         }}

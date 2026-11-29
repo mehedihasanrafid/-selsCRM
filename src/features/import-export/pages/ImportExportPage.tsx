@@ -1,4 +1,6 @@
-import React, { useState, useRef } from 'react';
+import {apiRequest, downloadApiFile} from '../../../services/api/apiClient';
+import {parseCSV} from '../../../shared/utils/csv';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   UploadCloud,
   CheckCircle2,
@@ -10,32 +12,57 @@ import { Card, Button, Badge, Select } from '../../../shared/ui';
 import { exportToCSV } from '../../../shared/utils/formatters';
 
 export const ImportExportPage: React.FC = () => {
-  const { importJobs, runBulkImport, visibleLeads } = useCRM();
+  const { importJobs, importFile, visibleLeads, mode, refresh, showToast, customFields } = useCRM();
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [selectedFile, setSelectedFile] = useState<string>('basis_softexpo_leads_2026.csv');
-  const [rowCount, setRowCount] = useState<number>(4850);
+  const [selectedFile, setSelectedFile] = useState<string>('');
+  const [rowCount, setRowCount] = useState<number>(0);
   const [duplicatePolicy, setDuplicatePolicy] = useState<'skip' | 'update' | 'create_anyway'>(
     'skip'
   );
   const [isProcessing, setIsProcessing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedFile(file.name);
-      setRowCount(250);
+  const [previewJobId, setPreviewJobId] = useState<string>();
+  const [file, setFile] = useState<File | null>(null);
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [mapping, setMapping] = useState<Record<string,string>>({});
+  const [activeJob, setActiveJob] = useState<string | null>(null);
+  useEffect(()=>{
+    if (!activeJob || mode !== 'api' || !refresh) return;
+    const timer=window.setInterval(()=>void refresh(),2000);
+    return ()=>window.clearInterval(timer);
+  },[activeJob,mode,refresh]);
+  useEffect(()=>{
+    const job=importJobs.find(item=>item.id===activeJob);
+    if(job?.status==='completed' || job?.status==='failed') {setIsProcessing(false);setStep(3);setActiveJob(null);}
+  },[importJobs,activeJob]);
+  const preview = async (selected:File) => {
+    try {
+      setFile(selected);setSelectedFile(selected.name);
+      if(mode==='api') {
+        const form=new FormData();form.append('file',selected);
+        const {data}=await apiRequest<{jobId:string;headers:string[];suggestedMapping:Record<string,string>;totalRows:number}>('/imports/preview',{method:'POST',body:form});
+        setPreviewJobId(data.jobId);setHeaders(data.headers);setMapping(data.suggestedMapping);setRowCount(data.totalRows);
+      } else {
+        if(!selected.name.toLowerCase().endsWith('.csv')) throw new Error('Use CSV in this browser demo. Excel import is available in live mode.');
+        const rows=parseCSV(await selected.text());const columns=Object.keys(rows[0]||{});
+        const guess=(header:string)=> {const key=header.toLowerCase().replace(/[^a-z]/g,'');return ['name','fullname'].includes(key)?'name':['company','organization'].includes(key)?'company':['phone','mobile','mobileno'].includes(key)?'phone':['email','emailaddress'].includes(key)?'email':key==='source'?'source':'';};
+        setHeaders(columns);setMapping(Object.fromEntries(columns.map(h=>[h,guess(h)])));setRowCount(rows.length);
+      }
       setStep(2);
-    }
+    } catch(error){showToast((error as Error).message,'error');}
   };
-
-  const handleRunImport = () => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {const selected=e.target.files?.[0];if(selected)await preview(selected);};
+  const handleRunImport = async () => {
+    if(!file || !importFile){showToast('Choose a file first.','error');return;}
     setIsProcessing(true);
-    setTimeout(() => {
-      runBulkImport(selectedFile, duplicatePolicy, rowCount);
-      setIsProcessing(false);
-      setStep(3);
-    }, 800);
+    const result=await importFile(file,duplicatePolicy,mapping,previewJobId);
+    if(!result){setIsProcessing(false);return;}
+    if(result.status==='completed'){setIsProcessing(false);setStep(3);}else setActiveJob(result.id);
+  };
+  const exportLeads = async () => {
+    if(mode!=='api'){exportToCSV('salesdesk_leads_export.csv',visibleLeads as any);return;}
+    try {const {data}=await apiRequest<{downloadUrl:string}>('/exports',{method:'POST',body:{exportType:'leads'}});await downloadApiFile(data.downloadUrl,'salesdesk_leads_export.csv');}catch(error){showToast((error as Error).message,'error');}
   };
 
   return (
@@ -61,11 +88,9 @@ export const ImportExportPage: React.FC = () => {
             size="sm"
             variant="outline"
             icon={<Download className="w-3.5 h-3.5" />}
-            onClick={() =>
-              exportToCSV('salesdesk_leads_export.csv', visibleLeads as any)
-            }
+            onClick={exportLeads}
           >
-            Export Scoped Leads ({visibleLeads.length})
+            Export Leads {mode === 'demo' ? `(${visibleLeads.length})` : ''}
           </Button>
         </div>
       </div>
@@ -129,13 +154,9 @@ export const ImportExportPage: React.FC = () => {
             </Button>
             <Button
               size="md"
-              onClick={() => {
-                setSelectedFile('basis_softexpo_attendees_2026.csv');
-                setRowCount(4850);
-                setStep(2);
-              }}
+              onClick={()=>void preview(new File(['Full_Name,Organization,Mobile_No,Email_Address,Source\nDemo Person,Demo Company,01912340001,demo.person@example.invalid,Website\nDemo Duplicate,Demo Company,01912340001,demo.person@example.invalid,Website\nInvalid Person,Demo Company,12345,bad@example.invalid,Website'],'sample-leads.csv',{type:'text/csv'}))}
             >
-              Load Sample 4,850-Row Batch →
+              Load sample CSV →
             </Button>
           </div>
         </Card>
@@ -153,22 +174,7 @@ export const ImportExportPage: React.FC = () => {
           <div>
             <h4 className="text-xs font-bold text-[#18213D] mb-2.5">Column Mapping</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              <div className="p-2.5 rounded border border-[#DCE1EE] flex justify-between">
-                <span className="text-[#667085]">Column: `Full_Name`</span>
-                <span className="font-bold text-[#28A76A]">→ Lead Name *</span>
-              </div>
-              <div className="p-2.5 rounded border border-[#DCE1EE] flex justify-between">
-                <span className="text-[#667085]">Column: `Organization`</span>
-                <span className="font-bold text-[#28A76A]">→ Company *</span>
-              </div>
-              <div className="p-2.5 rounded border border-[#DCE1EE] flex justify-between">
-                <span className="text-[#667085]">Column: `Mobile_No`</span>
-                <span className="font-bold text-[#28A76A]">→ Phone (+880 Normalized) *</span>
-              </div>
-              <div className="p-2.5 rounded border border-[#DCE1EE] flex justify-between">
-                <span className="text-[#667085]">Column: `Email_Address`</span>
-                <span className="font-bold text-[#28A76A]">→ Email</span>
-              </div>
+              {headers.map(header=><Select key={header} label={header} value={mapping[header] || ''} onChange={event=>setMapping(old=>({...old,[header]:event.target.value}))}><option value="">Ignore column</option>{['name','company','phone','email','source','designation','notes','estimatedBudget'].map(field=><option key={field} value={field}>{({name:'Name',company:'Company',phone:'Phone',email:'Email',source:'Source',designation:'Designation',notes:'Notes',estimatedBudget:'Budget (BDT)'} as Record<string,string>)[field]}</option>)}{customFields.filter(field=>field.entityType==='lead').map(field=><option key={field.id} value={`customFields.${field.name}`}>{field.label}</option>)}</Select>)}
             </div>
           </div>
 
@@ -185,7 +191,7 @@ export const ImportExportPage: React.FC = () => {
                 Update Existing — Merge non-empty fields into matching record
               </option>
               <option value="create_anyway">
-                Create Anyway — Create record flagged for Admin review
+                Create unique rows — Report duplicates as failures
               </option>
             </Select>
           </div>
@@ -209,7 +215,7 @@ export const ImportExportPage: React.FC = () => {
             <CheckCircle2 className="w-7 h-7" />
           </div>
           <h3 className="text-base font-bold text-[#18213D]">
-            Background Import Job Completed!
+            {importJobs[0]?.status === 'failed' ? 'Import failed — review the results below' : 'Import completed'}
           </h3>
           <p className="text-xs text-[#667085]">
             Records have been added to your Leads list and logged in the Import Jobs table below.
@@ -267,9 +273,7 @@ export const ImportExportPage: React.FC = () => {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() =>
-                            exportToCSV(`failed_rows_${j.id}.csv`, j.errors || [])
-                          }
+                          onClick={async () => {if(mode === 'api') {try {await downloadApiFile(`/imports/${j.id}/failed-csv`,`failed_rows_${j.id}.csv`);}catch(error){showToast((error as Error).message,'error');}} else exportToCSV(`failed_rows_${j.id}.csv`,j.errors || []);}}
                         >
                           Download Failed ({j.failedRows})
                         </Button>

@@ -11,7 +11,7 @@ export const CRM_DATA_MODE: 'api' | 'demo' =
   rawMode === 'api' ? 'api' : rawMode === 'demo' ? 'demo' : isProd ? 'api' : 'demo';
 
 export const API_BASE_URL: string =
-  (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:4001/api/v1';
+  (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
 
 let csrfTokenMemory = '';
 let sessionTokenMemory = '';
@@ -97,6 +97,7 @@ export async function apiRequest<T = any>(
 
   const json = await response.json().catch(() => null);
 
+  if (response.status === 401 && path !== '/auth/login') window.dispatchEvent(new Event('salesdesk:session-expired'));
   if (!response.ok) {
     const errObj = json?.error || {};
     throw new ApiClientError({
@@ -109,8 +110,19 @@ export async function apiRequest<T = any>(
     });
   }
 
+  if (!json || !Object.prototype.hasOwnProperty.call(json, 'data')) throw new Error('The server returned an invalid response.');
   return {
-    data: json?.data as T,
+    data: json.data as T,
     meta: json?.meta || {},
   };
+}
+
+/** Authorized file downloads use the same origin/credentials as JSON requests. */
+export async function downloadApiFile(path: string, fileName: string) {
+  const normalized = path.replace(/^\/api\/v1/, '');
+  const response = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/${normalized.replace(/^\//, '')}`, {credentials:'include',headers:sessionTokenMemory ? {Authorization:`Bearer ${sessionTokenMemory}`} : {}});
+  if (!response.ok) throw new Error('This download is unavailable. Refresh your session and try again.');
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');link.href=url;link.download=fileName;link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

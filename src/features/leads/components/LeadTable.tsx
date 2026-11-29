@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Flame, Eye, Trash2 } from 'lucide-react';
@@ -12,7 +13,7 @@ interface LeadTableProps {
   onToggleSelectAll: () => void;
   onToggleSelect: (id: string) => void;
   onPreviewLead: (id: string) => void;
-  onDeleteLead: (id: string) => void;
+  onDeleteLead: CRMContextType['deleteLead'];
 }
 
 export const LeadTable: React.FC<LeadTableProps> = ({
@@ -123,7 +124,7 @@ export const LeadTable: React.FC<LeadTableProps> = ({
                         <Eye className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        onClick={() => onDeleteLead(l.id)}
+                        onClick={async () => await onDeleteLead(l.id)}
                         className="p-1.5 text-[#667085] hover:text-[#DB5867] rounded hover:bg-[#FFF5F5] cursor-pointer"
                         title="Soft Delete Lead"
                       >

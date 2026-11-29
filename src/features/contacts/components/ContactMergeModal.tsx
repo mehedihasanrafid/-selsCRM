@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React, { useState, useEffect } from 'react';
 import { Modal, Select, Button } from '../../../shared/ui';
 import { Contact } from '../../../types';
@@ -6,11 +7,7 @@ interface ContactMergeModalProps {
   isOpen: boolean;
   onClose: () => void;
   visibleContacts: Contact[];
-  onMergeContacts: (
-    primaryId: string,
-    secondaryId: string,
-    survivingData: Partial<Contact>
-  ) => void;
+  onMergeContacts: CRMContextType['mergeContacts'];
 }
 
 export const ContactMergeModal: React.FC<ContactMergeModalProps> = ({
@@ -32,7 +29,7 @@ export const ContactMergeModal: React.FC<ContactMergeModalProps> = ({
     }
   }, [isOpen, visibleContacts]);
 
-  const handleExecuteMerge = (e: React.FormEvent) => {
+  const handleExecuteMerge = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!primaryId || !secondaryId || primaryId === secondaryId) return;
     const p = visibleContacts.find((c) => c.id === primaryId);
@@ -40,12 +37,12 @@ export const ContactMergeModal: React.FC<ContactMergeModalProps> = ({
     if (!p || !s) return;
 
     const chosen = survivingFieldChoice === 'primary' ? p : s;
-    onMergeContacts(primaryId, secondaryId, {
+    if ((await onMergeContacts(primaryId, secondaryId, {
       name: chosen.name,
       phone: chosen.phone,
       email: chosen.email,
       companyName: chosen.companyName,
-    });
+    })) === false) return;
     onClose();
   };
 

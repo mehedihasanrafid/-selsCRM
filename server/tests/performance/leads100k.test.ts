@@ -1,3 +1,4 @@
+import { assertIsolatedTestDatabase } from '../isolation';
 import { describe, it, beforeAll as before, afterAll as after } from 'vitest';
 import assert from 'node:assert/strict';
 import request from 'supertest';
@@ -6,6 +7,7 @@ import { runMigrations } from '../../src/core/migrate';
 import { seedDatabase } from '../../prisma/seed';
 import { queryRows, closePool, getPool } from '../../src/core/database';
 
+assertIsolatedTestDatabase();
 const app = createApp();
 
 describe('SalesDesk CRM Backend — 100,000-Lead Performance & EXPLAIN Benchmark', () => {

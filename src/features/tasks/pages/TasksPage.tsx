@@ -104,7 +104,7 @@ export const TasksPage: React.FC = () => {
                   type="checkbox"
                   checked={t.status === 'completed'}
                   onClick={(e) => e.stopPropagation()}
-                  onChange={() => toggleTaskComplete(t.id)}
+                  onChange={async () => await toggleTaskComplete(t.id)}
                   className="rounded text-[#6558DC] cursor-pointer"
                 />
                 <div>

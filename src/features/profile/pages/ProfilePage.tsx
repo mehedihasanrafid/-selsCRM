@@ -4,7 +4,7 @@ import { Card, Button, Badge, TextInput } from '../../../shared/ui';
 import { formatBDT } from '../../../shared/utils/formatters';
 
 export const ProfilePage: React.FC = () => {
-  const { currentUser, updateUser, showToast } = useCRM();
+  const { currentUser, updateUser, showToast, changePassword, mode } = useCRM();
   const [name, setName] = useState(currentUser.name);
   const [phone, setPhone] = useState(currentUser.phone || '01711-001122');
   const [designation, setDesignation] = useState(currentUser.designation || 'Sales Manager');
@@ -13,21 +13,23 @@ export const ProfilePage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateUser(currentUser.id, { name, phone, designation });
+    if ((await updateUser(currentUser.id, { name, phone, designation })) === false) return;
   };
 
-  const handleUpdatePassword = (e: React.FormEvent) => {
+  const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentPassword || newPassword.length < 6) {
-      showToast('New password must be at least 6 characters.', 'error');
+    if (!currentPassword || newPassword.length < 8) {
+      showToast('New password must be at least 8 characters.', 'error');
       return;
     }
     if (newPassword !== confirmPassword) {
       showToast('Password confirmation does not match.', 'error');
       return;
     }
+    if (mode === 'demo') { showToast('Password changes are unavailable in this browser demo.', 'info'); return; }
+    if (!await changePassword?.(currentPassword, newPassword)) return;
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');

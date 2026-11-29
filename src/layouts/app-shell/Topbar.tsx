@@ -1,7 +1,7 @@
+import { CRM_DATA_MODE } from '../../services/api/apiClient';
 import React from 'react';
 import {
   Search,
-  Database,
   Sun,
   Moon,
   PanelLeftClose,
@@ -24,8 +24,7 @@ interface TopbarProps {
   onSetScopeMode: (mode: 'all' | 'role_strict') => void;
   onSwitchRole: (role: UserRole) => void;
   onResetSeedData: () => void;
-  onExportDatabaseSeedJSON: () => void;
-  onLogout: () => void;
+  onLogout: () => void | boolean | Promise<void | boolean>;
   notifications: Notification[];
   unreadCount: number;
   onMarkNotificationRead: (id: string) => void;
@@ -50,7 +49,6 @@ export const Topbar: React.FC<TopbarProps> = ({
   onSetScopeMode,
   onSwitchRole,
   onResetSeedData,
-  onExportDatabaseSeedJSON,
   onLogout,
   notifications,
   unreadCount,
@@ -102,15 +100,7 @@ export const Topbar: React.FC<TopbarProps> = ({
 
       {/* Right Header Utilities */}
       <div className="flex items-center gap-2.5">
-        {/* Quick DB Seed JSON Export Button */}
-        <button
-          onClick={onExportDatabaseSeedJSON}
-          className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-[5px] border border-[#DCE1EE] bg-[#F6F7FC] hover:bg-[#F0F2FA] text-xs font-medium text-[#18213D] transition-colors cursor-pointer"
-          title="Export all tables as a relational JSON seed for your backend database"
-        >
-          <Database className="w-3.5 h-3.5 text-[#6558DC]" />
-          <span>Export DB Seed</span>
-        </button>
+        {CRM_DATA_MODE === 'demo' && <span role="status" title="Demo changes are saved in this browser" className="rounded bg-[#6558DC]/10 px-2 py-1 text-[10px] font-semibold text-[#6558DC]">Demo</span>}
 
         {/* Persona & Data Scope Switcher */}
         <PersonaScopeControls
@@ -119,7 +109,6 @@ export const Topbar: React.FC<TopbarProps> = ({
           onSetScopeMode={onSetScopeMode}
           onSwitchRole={onSwitchRole}
           onResetSeedData={onResetSeedData}
-          onExportDatabaseSeedJSON={onExportDatabaseSeedJSON}
           open={roleDropdownOpen}
           onToggleOpen={() => {
             setRoleDropdownOpen(!roleDropdownOpen);

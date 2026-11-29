@@ -1,73 +1,88 @@
-# SalesDesk CRM — Full-Stack Enterprise B2B CRM (Dhaka, Bangladesh)
+# SalesDesk CRM
 
-SalesDesk CRM is a single-company B2B sales and customer relationship management platform built for a Dhaka-based software and IT services organization (~25 users across 3 sales teams).
+**Live Demo:** [https://sels-crm.vercel.app/](https://sels-crm.vercel.app/)
 
-- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS (locked Antigravity UI design)
-- **Backend API & Worker**: Node.js, Express, TypeScript (`server/`)
-- **Database**: MySQL 8.0 InnoDB with strict foreign keys, `DECIMAL(18,2)` BDT currency columns, transactional outbox, and `identity_registry` global phone/email uniqueness (`+8801XXXXXXXXX`)
+React/TypeScript/Vite/Tailwind frontend, Express/TypeScript API and worker, MySQL 8/InnoDB database. The approved Antigravity funnel and its Design Board / Live Kanban toggle are retained.
 
----
+## Two operating modes
 
-## 1. Quick Start (Local Development)
+| Mode | Read/write path | Purpose |
+| --- | --- | --- |
+| Demo | API-shaped fixtures → browser snapshot; file bytes in IndexedDB | Standalone Vercel demonstration |
+| API | React → `/api/v1` → permissions/validation → MySQL transaction | Shared company workspace |
 
-### A. Start Local MySQL 8.0 (Port 3307), Run Migrations & Seed Database
+Demo changes survive refresh in the same browser and origin. Clearing site data removes them. A small Demo badge identifies this mode. Settings contains the single JSON download and a demo reset. Demo does not connect to the company database. The JSON download is demo data, not a MySQL backup. Background emails are a live-worker capability.
+
+Live mode uses server authentication and never falls back to sample records when an API request fails. List pages request server pagination; dashboard and report totals come from server queries.
+
+## Run the demo
+
+Use Node 20.19+ (Node 22/24 also supported by the build dependencies).
+
 ```bash
-cd "/home/mehedi/Desktop/ selsCRM/server"
-npm install
-bash scripts/local-services.sh start
-npm run db:migrate
-npm run db:seed
-```
-> By default, `npm run db:seed` seeds 3 teams, 25 users (all with dev password `Password123!`), 3 pipelines (17 stages), 11 companies, 10 contacts, 18 deals, 18 named leads + 10,000 synthetic leads (set `SEED_LEAD_COUNT=100000` for 100,000 leads), tasks, meetings, activities, attachments, custom fields, automation rules, and repairs root `salesdesk_crm_db_seed.json`.
-
-### B. Start Backend API Server & Background Worker
-```bash
-cd "/home/mehedi/Desktop/ selsCRM/server"
-npm run dev          # Starts API server on http://127.0.0.1:4001
-npm run worker:dev   # Starts background outbox/reminder/automation worker
+npm ci
+npm run dev
 ```
 
-### C. Start Frontend Application
+Open the address printed by Vite (default port 3000). For a deployable demo build:
+
 ```bash
-cd "/home/mehedi/Desktop/ selsCRM"
-npm install
-# Run in Demo/Design-Board mode (default) or connect to live Backend API:
-VITE_CRM_DATA_MODE=api VITE_API_BASE_URL=http://127.0.0.1:4001/api/v1 npm run dev
+npm run build:demo
 ```
 
----
+`vercel.json` selects this build and provides SPA routing. Import this repository into Vercel with the repository root as the project root. No backend or database secrets belong in Vercel's frontend environment.
 
-## 2. Running Verification & Performance Tests
+## Run with the backend
 
-### Backend 26-Category Integration Test Suite (Live MySQL 8.0 InnoDB)
+Configure `server/.env` from `server/.env.example` for a separate development MySQL database. Keep existing application data untouched. Install backend dependencies and run migrations against the intended database:
+
 ```bash
-cd "/home/mehedi/Desktop/ selsCRM/server"
-bash scripts/local-services.sh start
-npm run typecheck
+npm --prefix server ci
+npm --prefix server run db:migrate
+npm --prefix server run dev
+```
+
+Run the worker in another terminal:
+
+```bash
+npm --prefix server run dev:worker
+```
+
+Start the frontend in API mode:
+
+```bash
+VITE_CRM_DATA_MODE=api npm run dev
+```
+
+Vite proxies `/api` to port 4001. Production should also use a same-origin `/api` reverse proxy. `npm run build:api` prepares the live frontend. Build the backend with `npm --prefix server run build`; start the API and worker with `npm --prefix server start` and `npm --prefix server run start:worker` from their respective working directories (backend commands run with server as cwd).
+
+Seeding is destructive and is NOT a normal startup step. Automated seeds/tests require a disposable `salesdesk_test_*` database. The development reset override is deliberately guarded. Never run seeds against the existing application database. Fresh development Compose initialization only seeds an empty database.
+
+## Verify safely
+
+```bash
 npm test
+npm run build:demo
+npm run build:api
+npm --prefix server run typecheck
+npm --prefix server run build
 ```
 
-### Backend 100,000-Lead Performance & `EXPLAIN` Benchmark
-```bash
-cd "/home/mehedi/Desktop/ selsCRM/server"
-npm run test:perf
-```
+Backend tests require explicit `NODE_ENV=test`, `DB_NAME=salesdesk_test_<unique_suffix>` and connection details for a separate MySQL instance. They truncate and seed that test database. `npm --prefix server test` runs integration checks; `npm --prefix server run test:perf` seeds 100,000 synthetic leads in the selected disposable test database.
 
-### Frontend Unit Tests & Production Build
-```bash
-cd "/home/mehedi/Desktop/ selsCRM"
-npm test
-npm run build
-```
+## Project map
 
----
+- `src/app`: routing; `src/layouts/app-shell`: sidebar, navigation, search and menus.
+- `src/features`: feature pages, forms and domain calculations.
+- `src/state/crm`: common context, demo provider, API provider and demo actions.
+- `src/data/demo`: sanitized API response envelopes used only as demo fixtures.
+- `src/services/api`: credential/CSRF-aware HTTP client and response types.
+- `src/services/demo`: browser file storage.
+- `src/shared`: shared UI, charts, dates, formatting and server-list hooks.
+- `server/src/modules`: Express business endpoints; `policies`: access rules.
+- `server/src/core`: database transactions, migrations, audit and durable outbox.
+- `server/src/jobs`: background jobs; `integrations`: SMTP, imports, private files.
+- `server/prisma`: SQL migrations and packaged development fixtures (Prisma is not the running database client).
+- `server/tests`, `tests`: isolated backend integration/performance tests and frontend logic tests.
 
-## 3. Architecture & Documentation (`server/docs/`)
-
-- [`server/docs/assumptions.md`](server/docs/assumptions.md) — Explicit business rule resolutions (6A–6G)
-- [`server/docs/permissions.md`](server/docs/permissions.md) — Role-based access control matrix (`admin`, `manager`, `executive`)
-- [`server/docs/schema.md`](server/docs/schema.md) — MySQL 8.0 InnoDB schema, composite indexes, and `EXPLAIN` plans
-- [`server/docs/api.openapi.yaml`](server/docs/api.openapi.yaml) — OpenAPI 3.1 specification for `/api/v1`
-- [`server/docs/frontend-integration.md`](server/docs/frontend-integration.md) — Locked UI preservation & API mode integration notes
-- [`server/docs/operations.md`](server/docs/operations.md) — Docker Compose, backup/restore, health checks, and deployment runbook
-- [`server/docs/requirements-matrix.md`](server/docs/requirements-matrix.md) — Full requirements-to-code-and-test traceability matrix
+Read [current delivery status](docs/DELIVERY_STATUS.md), [integration](server/docs/frontend-integration.md), [operations](server/docs/operations.md), and [requirements evidence](server/docs/requirements-matrix.md). November 25 inspection documents are historical evidence, not current completion certificates.

@@ -2,9 +2,9 @@ name: SalesDesk CRM CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
-    branches: [main]
+    branches: [main, master]
 
 jobs:
   verify:
@@ -15,7 +15,7 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
-          MYSQL_DATABASE: salesdesk_crm
+          MYSQL_DATABASE: salesdesk_test_ci
         ports:
           - 3307:3306
         options: >-
@@ -35,9 +35,10 @@ jobs:
 
       - name: Install & Verify Frontend
         run: |
-          npm install
+          npm ci
           npm test
-          npm run build
+          npm run build:demo
+          npm run build:api
 
       - name: Install, Migrate, Seed & Test Backend (MySQL 8.0 InnoDB)
         working-directory: ./server
@@ -46,10 +47,11 @@ jobs:
           DB_PORT: 3307
           DB_USER: root
           DB_PASSWORD: ''
-          DB_NAME: salesdesk_crm
+          DB_NAME: salesdesk_test_ci
           NODE_ENV: test
         run: |
-          npm install
+          npm ci
           npm run typecheck
+          npm run build
           npm run db:migrate
           npm test

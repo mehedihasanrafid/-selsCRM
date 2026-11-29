@@ -5,7 +5,7 @@ import { Card, Button, Badge, Modal, TextInput } from '../../../shared/ui';
 
 export const PipelinesPage: React.FC = () => {
   const { pipelines, addPipeline, updatePipelineStages } = useCRM();
-  const [selectedPipeId, setSelectedPipeId] = useState(pipelines[0].id);
+  const [selectedPipeId, setSelectedPipeId] = useState(pipelines[0]?.id || '');
   const [isAddPipeOpen, setIsAddPipeOpen] = useState(false);
   const [newPipeName, setNewPipeName] = useState('');
   const [newStageName, setNewStageName] = useState('');
@@ -13,17 +13,19 @@ export const PipelinesPage: React.FC = () => {
 
   const activePipeline = pipelines.find((p) => p.id === selectedPipeId) || pipelines[0];
 
-  const handleMoveStage = (idx: number, dir: -1 | 1) => {
+  if (!activePipeline) return <Card>No pipelines yet. Configure the first pipeline during setup.</Card>;
+
+  const handleMoveStage = async (idx: number, dir: -1 | 1) => {
     const targetIdx = idx + dir;
     if (targetIdx < 0 || targetIdx >= activePipeline.stages.length) return;
     const copy = [...activePipeline.stages];
     const [removed] = copy.splice(idx, 1);
     copy.splice(targetIdx, 0, removed);
     const reordered = copy.map((s, i) => ({ ...s, order: i + 1 }));
-    updatePipelineStages(activePipeline.id, reordered);
+    if ((await updatePipelineStages(activePipeline.id, reordered)) === false) return;
   };
 
-  const handleAddStage = (e: React.FormEvent) => {
+  const handleAddStage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStageName.trim()) return;
     const nextOrder = activePipeline.stages.length + 1;
@@ -36,28 +38,28 @@ export const PipelinesPage: React.FC = () => {
         order: nextOrder,
       },
     ];
-    updatePipelineStages(activePipeline.id, updated);
+    if ((await updatePipelineStages(activePipeline.id, updated)) === false) return;
     setNewStageName('');
   };
 
-  const handleDeleteStage = (stageId: string) => {
+  const handleDeleteStage = async (stageId: string) => {
     const updated = activePipeline.stages
       .filter((s) => s.id !== stageId)
       .map((s, i) => ({ ...s, order: i + 1 }));
-    updatePipelineStages(activePipeline.id, updated);
+    if ((await updatePipelineStages(activePipeline.id, updated)) === false) return;
   };
 
-  const handleCreatePipeline = (e: React.FormEvent) => {
+  const handleCreatePipeline = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPipeName.trim()) return;
-    addPipeline(newPipeName, [
+    if ((await addPipeline(newPipeName, [
       { name: 'New', color: '#6558DC', order: 1 },
       { name: 'Contacted', color: '#3B82F6', order: 2 },
       { name: 'Proposal Sent', color: '#0EA5E9', order: 3 },
       { name: 'Negotiation', color: '#14B8A6', order: 4 },
       { name: 'Won', color: '#28A76A', order: 5, isWon: true },
       { name: 'Lost', color: '#DB5867', order: 6, isLost: true },
-    ]);
+    ])) === false) return;
     setIsAddPipeOpen(false);
     setNewPipeName('');
   };

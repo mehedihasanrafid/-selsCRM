@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {enqueueOutboxEvent, writeAuditLog} from '../core/auditOutbox';
 import {
   getPool,
   executeSql,
@@ -8,12 +9,13 @@ import {
 } from '../core/database';
 import { logger } from '../core/logger';
 import { sendTransactionalEmail } from '../integrations/emailAdapter';
-import { buildActorContext, canAccessOwner } from '../policies/scopePolicy';
+import { buildActorContext, canAccessOwner, recipientCanAccessRecord } from '../policies/scopePolicy';
 import {
   dhakaDateAndTimeToUtc,
   dhakaDateKey,
   shiftDateKey,
 } from '../utils/datesAndMoney';
+import { env } from '../config/env';
 import { processImportJob } from '../modules/imports/importsExportsRoutes';
 
 /**
@@ -109,6 +111,8 @@ export async function executeTaskReminderDelivery(params: {
     }
   }
 
+  if (task.entity_type && !await recipientCanAccessRecord(pool,task.assignee_id,task.entity_type,task.entity_id)) return {delivered:false,reason:'parent_record_permission_revoked'};
+
   const inAppKey = `rem:${task.id}:v${task.schedule_version}:${task.assignee_id}:in_app`;
   const emailKey = `rem:${task.id}:v${task.schedule_version}:${task.assignee_id}:email`;
 
@@ -189,6 +193,7 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
   }
 
   if (eventType === 'LEAD_ASSIGNED') {
+    if (!await recipientCanAccessRecord(pool,payload.recipientId,'lead',payload.leadId,true)) return;
     if (payload.recipientId && payload.recipientId !== payload.actorId) {
       const recipient = await queryOne<any>(
         pool,
@@ -221,6 +226,7 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
   }
 
   if (eventType === 'DEAL_ASSIGNED') {
+    if (!await recipientCanAccessRecord(pool,payload.recipientId,'deal',payload.dealId,true)) return;
     if (payload.recipientId && payload.recipientId !== payload.actorId) {
       const recipient = await queryOne<any>(
         pool,
@@ -250,6 +256,7 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
   }
 
   if (eventType === 'ACTIVITY_MENTIONS') {
+    if (!await recipientCanAccessRecord(pool,payload.recipientId,payload.entityType,payload.entityId)) return;
     // Re-verify recipient is active and still has access to the entity
     const recipient = await queryOne<any>(
       pool,
@@ -324,8 +331,9 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
         );
 
         if (deal && deal.owner_status === 'active') {
+          await withTransaction(async conn => {
           const insExec = await executeSql(
-            pool,
+            conn,
             `INSERT IGNORE INTO automation_executions
               (id, rule_id, entity_type, entity_id, execution_key, status, details_json)
              VALUES (?, ?, 'deal', ?, ?, 'completed', ?)`,
@@ -345,7 +353,7 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
             const taskId = `task-${crypto.randomUUID()}`;
 
             await executeSql(
-              pool,
+              conn,
               `INSERT INTO tasks
                 (id, title, description, due_date, due_time, due_at, status, priority, type,
                  assignee_id, entity_type, entity_id, entity_title, deal_id, schedule_version, version)
@@ -363,7 +371,11 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
                 deal.id,
               ]
             );
+            await enqueueOutboxEvent(conn, 'TASK_REMINDER_SCHEDULE', {taskId, scheduleVersion: 1, assigneeId: deal.owner_id}, new Date(Math.max(Date.now(), dueAt.getTime() - 30 * 60 * 1000)));
+            await writeAuditLog(conn, {actorId: deal.owner_id, actorName: 'SalesDesk automation', action: 'create', entityType: 'task', entityId: taskId, entityTitle: `Follow up on Proposal — ${deal.title}`, newValue: matchingRule.id});
+
           }
+          });
         }
       }
     }
@@ -376,6 +388,11 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
  */
 export async function processPendingOutboxEvents(limit = 50): Promise<number> {
   const pool = getPool();
+  const lockConnection = await pool.getConnection();
+  const lockName = `salesdesk_outbox_${env.DB_NAME}`.slice(0,64);
+  const lock = await queryOne<any>(lockConnection, 'SELECT GET_LOCK(?, 0) AS acquired', [lockName]);
+  if (!Number(lock?.acquired)) {lockConnection.release(); return 0;}
+  try {
   const rows = await queryRows<any>(
     pool,
     `SELECT * FROM outbox_events
@@ -414,6 +431,7 @@ export async function processPendingOutboxEvents(limit = 50): Promise<number> {
   }
 
   return processedCount;
+  } finally { await lockConnection.query('DO RELEASE_LOCK(?)', [lockName]); lockConnection.release(); }
 }
 
 /**

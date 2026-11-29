@@ -1,3 +1,4 @@
+import {updateExtendedFields} from './recordFields';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { getPool, executeSql, queryOne, queryRows, withTransaction } from '../../core/database';
@@ -392,6 +393,7 @@ contactsCompaniesRouter.patch('/contacts/:id', requireAuth, async (req, res, nex
         ]
       );
 
+      await updateExtendedFields(conn, actor, 'contact', contactId, existing, body);
       await writeAuditLog(conn, {
         actorId: actor.user.id,
         actorName: actor.user.name,
@@ -546,6 +548,13 @@ contactsCompaniesRouter.post('/contacts/merge', requireAuth, async (req, res, ne
         `UPDATE leads SET converted_contact_id = ? WHERE converted_contact_id = ?`,
         [primary.id, secondary.id]
       );
+
+      await executeSql(conn, `UPDATE meetings SET contact_id = ?, entity_id = CASE WHEN entity_type = 'contact' AND entity_id = ? THEN ? ELSE entity_id END, entity_title = CASE WHEN entity_type = 'contact' THEN ? ELSE entity_title END, version = version + 1 WHERE contact_id = ?`, [primary.id, secondary.id, primary.id, survivingName, secondary.id]);
+      const primaryFields = typeof primary.custom_fields_json === 'string' ? JSON.parse(primary.custom_fields_json) : primary.custom_fields_json || {};
+      const secondaryFields = typeof secondary.custom_fields_json === 'string' ? JSON.parse(secondary.custom_fields_json) : secondary.custom_fields_json || {};
+      const combinedFields = {...secondaryFields,...primaryFields};
+      await executeSql(conn, 'UPDATE contacts SET custom_fields_json = ? WHERE id = ?', [JSON.stringify(combinedFields),primary.id]);
+      await syncCustomFieldValueRows(conn,'contact',primary.id,await listCustomFieldDefinitions(conn,'contact'),combinedFields);
 
       // Update surviving primary contact
       await executeSql(
@@ -919,6 +928,7 @@ contactsCompaniesRouter.patch('/companies/:id', requireAuth, async (req, res, ne
       }
 
       const nextName = body.name !== undefined ? String(body.name).trim() : existing.name;
+      if (!nextName) throw AppError.validation('Company name is required.', {name:'Enter a company name.'});
       const nextIndustry =
         body.industry !== undefined ? String(body.industry).trim() : existing.industry;
       const nextWebsite =
@@ -934,6 +944,7 @@ contactsCompaniesRouter.patch('/companies/:id', requireAuth, async (req, res, ne
         [nextName, nextIndustry, nextWebsite, nextAddress, actor.user.id, companyId]
       );
 
+      await updateExtendedFields(conn, actor, 'company', companyId, existing, body);
       await writeAuditLog(conn, {
         actorId: actor.user.id,
         actorName: actor.user.name,

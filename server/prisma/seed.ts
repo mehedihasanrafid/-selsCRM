@@ -24,7 +24,7 @@ import {
   SEED_CUSTOM_FIELDS,
   SEED_AUTOMATIONS,
   SEED_AUDIT_LOGS,
-} from '../../src/data/seeds';
+} from './fixtures.json';
 
 const DEFAULT_DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || 'Password123!';
 
@@ -69,12 +69,19 @@ const B2B_INDUSTRIES = [
   'Manufacturing', 'Garments/RMG', 'Software/IT', 'Banking', 'Healthcare', 'FMCG', 'Telecom',
 ] as const;
 
-export async function seedDatabase(options: { syntheticLeadsCount?: number } = {}) {
+export async function seedDatabase(options: { syntheticLeadsCount?: number; onlyIfEmpty?: boolean } = {}) {
+  if (process.env.NODE_ENV === 'production' || !options.onlyIfEmpty && !/^salesdesk_test_[a-zA-Z0-9_]+$/.test(process.env.DB_NAME || '') && process.env.ALLOW_DEVELOPMENT_RESET !== 'I_UNDERSTAND_THIS_ERASES_DATA') {
+    throw new Error('Refusing destructive seed. Use an isolated salesdesk_test_* database, or explicitly authorize a development reset.');
+  }
   const syntheticLeadsCount =
     options.syntheticLeadsCount ?? Number(process.env.SEED_LEAD_COUNT || 10000);
 
   await runMigrations();
   const pool = getPool();
+  if (options.onlyIfEmpty) {
+    const existing = await queryOne<any>(pool,'SELECT COUNT(*) AS count FROM users');
+    if (Number(existing?.count)) throw new Error('Refusing to seed a populated database.');
+  }
   const passwordHash = hashPasswordSync(DEFAULT_DEMO_PASSWORD);
 
   // Clear existing data in reverse dependency order for a deterministic seed run
@@ -115,11 +122,13 @@ export async function seedDatabase(options: { syntheticLeadsCount?: number } = {
 
   const conn = await pool.getConnection();
   try {
+    if (!options.onlyIfEmpty) {
     await conn.query('SET FOREIGN_KEY_CHECKS = 0');
     for (const tbl of tablesToTruncate) {
       await conn.query(`TRUNCATE TABLE \`${tbl}\``);
     }
     await conn.query('SET FOREIGN_KEY_CHECKS = 1');
+    }
   } finally {
     conn.release();
   }
@@ -894,7 +903,7 @@ export async function seedDatabase(options: { syntheticLeadsCount?: number } = {
       audit_logs: SEED_AUDIT_LOGS,
     },
   };
-  fs.writeFileSync(repairedJsonPath, JSON.stringify(validSeedPayload, null, 2), 'utf8');
+  if (process.env.SEED_EXPORT_FIXTURE_PATH) fs.writeFileSync(process.env.SEED_EXPORT_FIXTURE_PATH, JSON.stringify(validSeedPayload, null, 2), 'utf8');
 }
 
 if (typeof require !== "undefined" && require.main === module) {

@@ -8,17 +8,7 @@ import { processPendingOutboxEvents } from './jobs/outboxAndWorkerProcessor';
 async function bootstrap() {
   if (process.env.AUTO_MIGRATE_AND_SEED === 'true') {
     await runMigrations();
-    const userCount = await queryOne<{ cnt: number }>(
-      getPool(),
-      'SELECT COUNT(*) AS cnt FROM users'
-    );
-    if (Number(userCount?.cnt || 0) === 0) {
-      const seedModulePath = '../prisma/seed';
-      const seedMod = (await import(seedModulePath)) as any;
-      if (typeof seedMod?.seedDatabase === 'function') {
-        await seedMod.seedDatabase();
-      }
-    }
+
   }
 
   const app = createApp();
@@ -29,16 +19,8 @@ async function bootstrap() {
     );
   });
 
-  // Periodic background outbox sweep so single-process dev also dispatches reminders & notifications reliably
-  const outboxInterval = setInterval(() => {
-    processPendingOutboxEvents(25).catch((err) =>
-      logger.debug({ err }, 'Background outbox sweep warning')
-    );
-  }, 3000);
-
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Gracefully shutting down SalesDesk CRM API server...');
-    clearInterval(outboxInterval);
     server.close(async () => {
       await closePool();
       process.exit(0);

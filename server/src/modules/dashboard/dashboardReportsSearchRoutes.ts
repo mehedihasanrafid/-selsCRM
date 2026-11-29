@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { getPool, queryOne, queryRows } from '../../core/database';
 import { AppError, sendSuccess } from '../../core/errors';
 import { requireAuth } from '../../middleware/authMiddleware';
-import { buildOwnerScopeSql } from '../../policies/scopePolicy';
+import { buildParentScopeSql, buildOwnerScopeSql } from '../../policies/scopePolicy';
 import {
   decimalToPresentationNumber,
   dhakaDateKey,
@@ -64,7 +64,9 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
 
     const leadScope = buildOwnerScopeSql(actor, 'l.owner_id');
     const dealScope = buildOwnerScopeSql(actor, 'd.owner_id');
-    const taskScope = buildOwnerScopeSql(actor, 't.assignee_id');
+    const taskOwner = buildOwnerScopeSql(actor, 't.assignee_id');
+    const taskParent = buildParentScopeSql(actor,'t');
+    const taskScope = {sql:`(${taskOwner.sql}) AND ${taskParent.sql}`,params:[...taskOwner.params,...taskParent.params]};
     const userScope = buildOwnerScopeSql(actor, 'u.id');
 
     // 1. New leads in selected period vs previous period (includes created leads regardless of later conversion, excluding soft-deleted)
@@ -254,7 +256,7 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
            FROM deals d
            INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
            INNER JOIN users du ON du.id = COALESCE(d.closed_owner_id, d.owner_id)
-           WHERE d.deleted_at IS NULL AND ps.is_won = 1 AND du.team_id = t.id
+           WHERE d.deleted_at IS NULL AND ps.is_won = 1 AND COALESCE(d.closed_team_id, du.team_id) = t.id
              AND d.closed_at >= ? AND d.closed_at < ?
              AND ${buildOwnerScopeSql(actor, 'd.owner_id').sql}
          ) AS wins_cnt,
@@ -263,7 +265,7 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
            FROM deals d
            INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
            INNER JOIN users du ON du.id = COALESCE(d.closed_owner_id, d.owner_id)
-           WHERE d.deleted_at IS NULL AND ps.is_won = 1 AND du.team_id = t.id
+           WHERE d.deleted_at IS NULL AND ps.is_won = 1 AND COALESCE(d.closed_team_id, du.team_id) = t.id
              AND d.closed_at >= ? AND d.closed_at < ?
              AND ${buildOwnerScopeSql(actor, 'd.owner_id').sql}
          ), '0.00') AS wins_val_bdt
@@ -464,7 +466,7 @@ dashboardReportsSearchRouter.get('/reports', requireAuth, async (req, res, next)
       pool,
       `SELECT
          COUNT(*) AS total,
-         SUM(CASE WHEN l.status = 'Converted' THEN 1 ELSE 0 END) AS converted
+         SUM(CASE WHEN l.converted_at IS NOT NULL THEN 1 ELSE 0 END) AS converted
        FROM leads l
        WHERE l.deleted_at IS NULL AND ${leadScope.sql}`,
       leadScope.params
@@ -486,7 +488,7 @@ dashboardReportsSearchRouter.get('/reports', requireAuth, async (req, res, next)
          COALESCE(SUM(COALESCE(d.closed_value_bdt, d.value)), '0.00') AS won_val
        FROM users u
        INNER JOIN teams t ON t.id = u.team_id
-       LEFT JOIN deals d ON d.owner_id = u.id AND d.deleted_at IS NULL
+       LEFT JOIN deals d ON d.owner_id = u.id AND d.deleted_at IS NULL AND EXISTS (SELECT 1 FROM pipeline_stages won WHERE won.id = d.stage_id AND won.is_won = 1)
        LEFT JOIN pipeline_stages ps ON ps.id = d.stage_id AND ps.is_won = 1
        WHERE u.status = 'active' AND ${userScope.sql}
        GROUP BY u.id, u.name, u.role, t.name
@@ -514,7 +516,7 @@ dashboardReportsSearchRouter.get('/reports', requireAuth, async (req, res, next)
          COALESCE(SUM(COALESCE(d.closed_value_bdt, d.value)), '0.00') AS won_val
        FROM teams t
        INNER JOIN users u ON u.team_id = t.id AND u.status = 'active'
-       LEFT JOIN deals d ON d.owner_id = u.id AND d.deleted_at IS NULL
+       LEFT JOIN deals d ON d.owner_id = u.id AND d.deleted_at IS NULL AND EXISTS (SELECT 1 FROM pipeline_stages won WHERE won.id = d.stage_id AND won.is_won = 1)
        LEFT JOIN pipeline_stages ps ON ps.id = d.stage_id AND ps.is_won = 1
        WHERE ${userScope.sql}
        GROUP BY t.id, t.name
@@ -571,13 +573,15 @@ dashboardReportsSearchRouter.get('/reports', requireAuth, async (req, res, next)
       })),
     };
 
+    const activityParent = buildParentScopeSql(actor, 'a');
     // 7. activitySummaryReport
     const actRows = await queryRows<any>(
       pool,
       `SELECT type, COUNT(*) AS cnt
-       FROM activities
+       FROM activities a
+       WHERE ${activityParent.sql}
        GROUP BY type
-       ORDER BY cnt DESC`
+       ORDER BY cnt DESC`, activityParent.params
     );
     const activitySummaryReport = {
       activities: actRows.map((a) => ({
@@ -838,7 +842,7 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
            ), '0.00') AS won_revenue_bdt
          FROM users u
          INNER JOIN teams t ON t.id = u.team_id
-         WHERE u.status = 'active' AND u.role != 'admin' AND ${userScope.sql}
+         WHERE u.role != 'admin' AND ${userScope.sql}
          ORDER BY won_revenue_bdt DESC, leads_handled DESC`,
         [
           range.startUtc,

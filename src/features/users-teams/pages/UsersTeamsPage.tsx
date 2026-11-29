@@ -22,6 +22,7 @@ export const UsersTeamsPage: React.FC = () => {
   const [isAddTeamOpen, setIsAddTeamOpen] = useState(false);
 
   // Add User Form
+  const [newUserPassword, setNewUserPassword] = useState('');
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserRole, setNewUserRole] = useState<UserRole>('executive');
@@ -43,11 +44,11 @@ export const UsersTeamsPage: React.FC = () => {
     return matchesSearch && matchesTeam && matchesRole && matchesStatus;
   });
 
-  const handleCreateUser = (e: React.FormEvent) => {
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     const tm = teams.find((t) => t.id === newUserTeamId) || teams[0];
-    addUser({
-      name: newUserName,
+    if ((await addUser({
+      name: newUserName, password:newUserPassword,
       email: newUserEmail,
       avatar:
         'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80',
@@ -56,22 +57,22 @@ export const UsersTeamsPage: React.FC = () => {
       teamName: tm.name,
       status: 'active',
       targetThisMonth: Number(newUserTarget),
-    });
+    })) === false) return;
     setIsAddUserOpen(false);
     setNewUserName('');
     setNewUserEmail('');
   };
 
-  const handleCreateTeam = (e: React.FormEvent) => {
+  const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
     const mgr = users.find((u) => u.id === newTeamManagerId) || users[0];
-    addTeam({
+    if ((await addTeam({
       name: newTeamName,
       managerId: mgr.id,
       managerName: mgr.name,
       memberIds: [mgr.id],
       totalTarget: Number(newTeamTarget),
-    });
+    })) === false) return;
     setIsAddTeamOpen(false);
     setNewTeamName('');
   };
@@ -340,6 +341,7 @@ export const UsersTeamsPage: React.FC = () => {
         title="Create New User Account (D33)"
       >
         <form onSubmit={handleCreateUser} className="space-y-4">
+          <TextInput label="Initial password (at least 8 characters)" type="password" value={newUserPassword} onChange={event=>setNewUserPassword(event.target.value)} required />
           <TextInput
             label="Full Name *"
             value={newUserName}
@@ -398,9 +400,9 @@ export const UsersTeamsPage: React.FC = () => {
           title={`User & Access Detail: ${editingUser.name} (D34)`}
         >
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              updateUser(editingUser.id, editingUser);
+              if ((await updateUser(editingUser.id, editingUser)) === false) return;
               setEditingUser(null);
             }}
             className="space-y-4"
@@ -493,9 +495,9 @@ export const UsersTeamsPage: React.FC = () => {
             </Button>
             <Button
               variant="danger"
-              onClick={() => {
+              onClick={async () => {
                 if (selectedUserToDeactivate) {
-                  deactivateUser(selectedUserToDeactivate.id, reassigneeId);
+                  if ((await deactivateUser(selectedUserToDeactivate.id, reassigneeId)) === false) return;
                   setSelectedUserToDeactivate(null);
                 }
               }}

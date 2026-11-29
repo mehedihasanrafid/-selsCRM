@@ -1,3 +1,4 @@
+import {CRM_DATA_MODE} from '../../services/api/apiClient';
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Database } from 'lucide-react';
@@ -13,7 +14,6 @@ interface DesktopSidebarProps {
   adminNavItems: NavItemConfig[];
   visibleLeadsCount: number;
   visibleDealsCount: number;
-  onExportDatabaseSeedJSON: () => void;
 }
 
 export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
@@ -25,7 +25,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   adminNavItems,
   visibleLeadsCount,
   visibleDealsCount,
-  onExportDatabaseSeedJSON,
 }) => {
   const location = useLocation();
 
@@ -193,18 +192,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         {/* Seed Data Status Footer */}
         <div className="h-[64px] shrink-0 p-3 border-t border-white/10 bg-black/15">
           <div className="h-full flex items-center gap-2">
-            <button
-              onClick={onExportDatabaseSeedJSON}
-              className="relative shrink-0 w-12 h-9 -ml-0.5 flex items-center justify-center rounded hover:bg-white/10 text-white/80 hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
-              aria-label="Download Full Relational DB Seed JSON"
-              title="Download Full Relational DB Seed JSON"
-            >
+            <div className="relative shrink-0 w-12 h-9 -ml-0.5 flex items-center justify-center text-white/80" title={CRM_DATA_MODE === 'demo' ? 'Demo changes are saved in this browser' : 'Connected workspace'}>
               <Database className="w-4 h-4" />
-              <span
-                aria-hidden="true"
-                className="absolute right-2.5 top-1.5 w-1.5 h-1.5 rounded-full bg-[#28A76A]"
-              />
-            </button>
+              <span aria-hidden="true" className="absolute right-2.5 top-1.5 w-1.5 h-1.5 rounded-full bg-[#28A76A]" />
+            </div>
             <div
               aria-hidden={!sidebarExpanded}
               className={cn(
@@ -213,10 +204,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               )}
             >
               <div className="text-[11px] font-semibold text-white truncate">
-                DB Seed Active
+                {CRM_DATA_MODE === 'demo' ? 'Demo' : 'Live workspace'}
               </div>
               <div className="text-[10px] text-white/55">
-                {visibleLeadsCount} Leads · {visibleDealsCount} Deals
+                {CRM_DATA_MODE === 'demo' ? `${visibleLeadsCount} Leads · ${visibleDealsCount} Deals` : 'Connected to API'}
               </div>
             </div>
           </div>

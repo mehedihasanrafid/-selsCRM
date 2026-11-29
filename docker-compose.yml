@@ -46,6 +46,25 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  initialize:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    command: ["node", "dist/core/initializeDevelopment.js"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: salesdesk_crm
+      DB_USER: salesdesk_app
+      DB_PASSWORD: salesdesk_app_dev_pw
+      STORAGE_LOCAL_DIR: /app/storage/uploads
+    volumes:
+      - uploads_data:/app/storage/uploads
+
   api:
     build:
       context: ./server
@@ -53,6 +72,8 @@ services:
     container_name: salesdesk-api
     restart: unless-stopped
     depends_on:
+      initialize:
+        condition: service_completed_successfully
       mysql:
         condition: service_healthy
       redis:
@@ -74,7 +95,7 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       STORAGE_LOCAL_DIR: /app/storage/uploads
-      AUTO_MIGRATE_AND_SEED: "true"
+      AUTO_MIGRATE_AND_SEED: "false"
     ports:
       - "4001:4001"
     volumes:
@@ -86,7 +107,7 @@ services:
       dockerfile: Dockerfile
     container_name: salesdesk-worker
     restart: unless-stopped
-    command: ["node", "dist/src/worker.js"]
+    command: ["node", "dist/worker.js"]
     depends_on:
       mysql:
         condition: service_healthy
@@ -116,7 +137,7 @@ services:
       dockerfile: Dockerfile.web
       args:
         VITE_CRM_DATA_MODE: api
-        VITE_API_BASE_URL: http://localhost:4001/api/v1
+        VITE_API_BASE_URL: /api/v1
     container_name: salesdesk-web
     restart: unless-stopped
     depends_on:

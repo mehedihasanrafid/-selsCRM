@@ -1,3 +1,5 @@
+import {useServerList} from '../../../shared/hooks/useServerList';
+import {Card} from '../../../shared/ui';
 import React, { useState } from 'react';
 import {
   Kanban as KanbanIcon,
@@ -18,6 +20,7 @@ import { DealCloseModals } from '../components/DealCloseModals';
 
 export const DealsPage: React.FC = () => {
   const {
+    mode,
     visibleDeals,
     pipelines,
     users,
@@ -33,7 +36,7 @@ export const DealsPage: React.FC = () => {
     currentUser,
   } = useCRM();
 
-  const [currentPipelineId, setCurrentPipelineId] = useState(pipelines[0].id);
+  const [currentPipelineId, setCurrentPipelineId] = useState(pipelines[0]?.id || '');
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const [ownerFilter, setOwnerFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,8 +52,8 @@ export const DealsPage: React.FC = () => {
   const activePipeline =
     pipelines.find((p) => p.id === currentPipelineId) || pipelines[0];
 
-  const filteredDeals = visibleDeals.filter((d) => {
-    const matchesPipe = d.pipelineId === activePipeline.id;
+  const demoDeals = visibleDeals.filter((d) => {
+    const matchesPipe = d.pipelineId === activePipeline?.id;
     const matchesOwner = ownerFilter === 'All' || d.ownerId === ownerFilter;
     const q = searchQuery.toLowerCase();
     const matchesSearch =
@@ -61,23 +64,27 @@ export const DealsPage: React.FC = () => {
     return matchesPipe && matchesOwner && matchesSearch;
   });
 
+  const list = useServerList('deals',{pipelineId:activePipeline?.id || '',owner:ownerFilter,search:searchQuery},demoDeals);
+  const filteredDeals = list.rows;
+  const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
+  if (!activePipeline) return <Card>No pipeline configured. An administrator can create one in Pipelines.</Card>;
+
   // Pipeline Summary KPIs
-  const totalPipelineValue = filteredDeals.reduce((sum, d) => sum + d.value, 0);
-  const weightedForecastValue = filteredDeals.reduce((sum, d) => {
+  const totalPipelineValue = mode === 'api' ? Number((list.meta.pipelineSummary as any)?.totalValue || 0) : filteredDeals.reduce((sum, d) => sum + d.value, 0);
+  const weightedForecastValue = mode === 'api' ? Number((list.meta.pipelineSummary as any)?.weightedForecastValue || 0) : filteredDeals.reduce((sum, d) => {
     const st = activePipeline.stages.find((s) => s.id === d.stageId);
     const prob = d.probability ?? st?.probability ?? 50;
     return sum + (d.value * prob) / 100;
   }, 0);
-  const wonValue = filteredDeals
+  const wonValue = mode === 'api' ? Number((list.meta.pipelineSummary as any)?.wonValue || 0) : filteredDeals
     .filter((d) => activePipeline.stages.find((s) => s.id === d.stageId)?.isWon)
     .reduce((sum, d) => sum + d.value, 0);
   const avgDealSize =
-    filteredDeals.length > 0
+    mode === 'api' ? Number((list.meta.pipelineSummary as any)?.avgDealSize || 0) : filteredDeals.length > 0
       ? Math.round(totalPipelineValue / filteredDeals.length)
       : 0;
 
-  // Drag and drop state
-  const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
+
 
   const handleDragStart = (e: React.DragEvent, dealId: string) => {
     e.dataTransfer.setData('text/plain', dealId);
@@ -88,12 +95,17 @@ export const DealsPage: React.FC = () => {
     e.preventDefault();
   };
 
-  const handleDrop = (e: React.DragEvent, targetStageId: string) => {
+  const handleDrop = async (e: React.DragEvent, targetStageId: string) => {
     e.preventDefault();
     const dealId = e.dataTransfer.getData('text/plain') || draggedDealId;
     if (!dealId) return;
 
-    const deal = visibleDeals.find((d) => d.id === dealId);
+    await handleStageChange(dealId, targetStageId);
+    setDraggedDealId(null);
+  };
+
+  const handleStageChange = async (dealId: string, targetStageId: string) => {
+    const deal = filteredDeals.find((d) => d.id === dealId);
     if (!deal || deal.stageId === targetStageId) return;
 
     const targetStage = activePipeline.stages.find((s) => s.id === targetStageId);
@@ -104,39 +116,39 @@ export const DealsPage: React.FC = () => {
       setDealToClose(deal);
       setIsLostModalOpen(true);
     } else {
-      moveDealStage(dealId, targetStageId);
+      if (!(await moveDealStage(dealId, targetStageId)).success) return;
     }
 
     setDraggedDealId(null);
   };
 
-  const handleConfirmWon = () => {
+  const handleConfirmWon = async () => {
     if (dealToClose) {
-      markDealWon(dealToClose.id);
-      logActivity({
+      if ((await markDealWon(dealToClose.id)) === false) return;
+      if ((await logActivity({
         type: 'stage_change',
         title: `Deal Won: ${dealToClose.title}`,
         description: `Marked as Won for ${formatBDT(dealToClose.value)} by ${currentUser.name}`,
         actorId: currentUser.id,
         actorName: currentUser.name,
         relatedRecord: { type: 'deal', id: dealToClose.id, title: dealToClose.title },
-      });
+      })) === false) return;
     }
     setIsWonModalOpen(false);
     setDealToClose(null);
   };
 
-  const handleConfirmLost = () => {
+  const handleConfirmLost = async () => {
     if (dealToClose) {
-      markDealLost(dealToClose.id, lossReason);
-      logActivity({
+      if ((await markDealLost(dealToClose.id, lossReason)) === false) return;
+      if ((await logActivity({
         type: 'stage_change',
         title: `Deal Lost: ${dealToClose.title} (${lossReason})`,
         description: `Marked Lost due to reason: ${lossReason}`,
         actorId: currentUser.id,
         actorName: currentUser.name,
         relatedRecord: { type: 'deal', id: dealToClose.id, title: dealToClose.title },
-      });
+      })) === false) return;
     }
     setIsLostModalOpen(false);
     setDealToClose(null);
@@ -223,7 +235,7 @@ export const DealsPage: React.FC = () => {
             size="sm"
             variant="outline"
             icon={<Download className="w-3.5 h-3.5" />}
-            onClick={() =>
+            onClick={() => mode === 'api' ? list.exportRows() :
               exportToCSV(
                 'salesdesk_deals.csv',
                 filteredDeals.map((d) => ({
@@ -263,14 +275,15 @@ export const DealsPage: React.FC = () => {
         weightedForecastValue={weightedForecastValue}
         wonValue={wonValue}
         avgDealSize={avgDealSize}
-        filteredDealsCount={filteredDeals.length}
+        filteredDealsCount={list.total}
       />
 
       {/* KANBAN BOARD VIEW */}
       {viewMode === 'kanban' && (
-        <DealKanbanBoard
+        <DealKanbanBoard stageSummaries={mode === 'api' ? list.meta.stageSummaries as any : undefined}
           activePipeline={activePipeline}
           filteredDeals={filteredDeals}
+          onStageChange={handleStageChange}
           onDragStart={handleDragStart}
           onDragOver={handleDragOver}
           onDrop={handleDrop}
@@ -304,6 +317,7 @@ export const DealsPage: React.FC = () => {
       />
 
       {/* ADD DEAL MODAL */}
+      {list.controls}
       <DealFormModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}

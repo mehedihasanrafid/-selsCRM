@@ -103,6 +103,7 @@ export function validateCustomFieldValues(
       if (def.required && (!isPartialUpdate || def.name in input)) {
         fieldErrors[`customFields.${def.name}`] = `${def.label} is required.`;
       }
+      if (!def.required && def.name in input) normalized[def.name] = null;
       continue;
     }
 

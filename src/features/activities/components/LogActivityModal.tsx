@@ -1,3 +1,5 @@
+import {useCRM} from '../../../state/crm/useCRM';
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React, { useState } from 'react';
 import {
   Modal,
@@ -14,7 +16,7 @@ interface LogActivityModalProps {
   currentUser: User;
   visibleLeads: Lead[];
   visibleDeals: Deal[];
-  onLogActivity: (act: Omit<Activity, 'id' | 'timestamp'>) => void;
+  onLogActivity: CRMContextType['logActivity'];
 }
 
 export const LogActivityModal: React.FC<LogActivityModalProps> = ({
@@ -29,17 +31,17 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
   const [actTitle, setActTitle] = useState('');
   const [actDescription, setActDescription] = useState('');
   const [callOutcome, setCallOutcome] = useState('Interested and asked for proposal');
-  const [recordKey, setRecordKey] = useState(`lead:${visibleLeads[0]?.id || 'lead-1'}`);
+  const {visibleContacts, visibleCompanies, showToast} = useCRM();
+  const [recordKey, setRecordKey] = useState(visibleLeads[0] ? `lead:${visibleLeads[0].id}` : '');
 
-  const handleSaveActivity = (e: React.FormEvent) => {
+  const handleSaveActivity = async (e: React.FormEvent) => {
     e.preventDefault();
     const [rType, rId] = recordKey.split(':');
-    const matched =
-      rType === 'lead'
-        ? visibleLeads.find((l) => l.id === rId)
-        : visibleDeals.find((d) => d.id === rId);
+    const matched = (rType==='lead'?visibleLeads:rType==='deal'?visibleDeals:rType==='contact'?visibleContacts:visibleCompanies).find(record=>record.id===rId);
+    if (!matched) {showToast('Choose a customer record for this activity.','error');return;}
 
-    onLogActivity({
+
+    if ((await onLogActivity({
       type: actType,
       title:
         actType === 'call'
@@ -50,15 +52,15 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
       actorName: currentUser.name,
       callOutcome: actType === 'call' ? callOutcome : undefined,
       relatedRecord: {
-        type: (rType as 'lead' | 'deal') || 'lead',
-        id: matched?.id || 'lead-1',
+        type: rType as 'lead' | 'deal' | 'contact' | 'company',
+        id: matched.id,
         title: matched
           ? 'name' in matched
             ? matched.name
             : matched.title
           : 'Tanvir Hasan',
       },
-    });
+    })) === false) return;
 
     onClose();
     setActTitle('');
@@ -102,6 +104,9 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
             value={recordKey}
             onChange={(e) => setRecordKey(e.target.value)}
           >
+            <option value="">Choose a record</option>
+            {visibleContacts.map(record=><option key={record.id} value={`contact:${record.id}`}>Contact: {record.name}</option>)}
+            {visibleCompanies.map(record=><option key={record.id} value={`company:${record.id}`}>Company: {record.name}</option>)}
             {visibleLeads.map((l) => (
               <option key={l.id} value={`lead:${l.id}`}>
                 Lead: {l.name}

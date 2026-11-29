@@ -44,10 +44,10 @@ export const MyDayPage: React.FC = () => {
   const agendaMeetings = visibleMeetings.filter((meeting) => meeting.date === selectedDate && meeting.status !== 'cancelled').sort((a, b) => clockTime(a.startTime).localeCompare(clockTime(b.startTime)));
   const relatedRecords = [...visibleDeals.map((deal) => ({ type: 'deal' as const, id: deal.id, title: deal.title })), ...visibleLeads.map((lead) => ({ type: 'lead' as const, id: lead.id, title: lead.name }))];
 
-  const handleSaveMeetingOutcome = (e: React.FormEvent) => {
+  const handleSaveMeetingOutcome = async (e: React.FormEvent) => {
     e.preventDefault();
     if (meetingModalId && meetingOutcomeText.trim()) {
-      logMeetingOutcome(meetingModalId, meetingOutcomeText);
+      if ((await logMeetingOutcome(meetingModalId, meetingOutcomeText)) === false) return;
       setMeetingModalId(null);
     }
   };
@@ -149,7 +149,7 @@ export const MyDayPage: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={t.status === 'completed'}
-                    onChange={() => toggleTaskComplete(t.id)}
+                    onChange={async () => await toggleTaskComplete(t.id)}
                     className="mt-0.5 w-4 h-4 rounded text-[#6558DC] cursor-pointer"
                   />
                   <div>
@@ -268,7 +268,7 @@ export const MyDayPage: React.FC = () => {
                 <input
                   type="checkbox"
                   checked={t.status === 'completed'}
-                  onChange={() => toggleTaskComplete(t.id)}
+                  onChange={async () => await toggleTaskComplete(t.id)}
                   className="mt-0.5 w-4 h-4 rounded text-[#6558DC] cursor-pointer"
                 />
                 <div>

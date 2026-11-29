@@ -1,3 +1,4 @@
+import { apiRequest, downloadApiFile } from '../../../services/api/apiClient';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Plus, FileSpreadsheet, Download } from 'lucide-react';
@@ -17,6 +18,7 @@ import { LeadForm } from '../components/LeadForm';
 
 export const LeadsPage: React.FC = () => {
   const {
+    mode,
     visibleLeads,
     users,
     customFields,
@@ -32,6 +34,7 @@ export const LeadsPage: React.FC = () => {
   const navigate = useNavigate();
 
   const {
+    filteredCount,
     filters,
     setFilters,
     filterDrawerOpen,
@@ -100,12 +103,19 @@ export const LeadsPage: React.FC = () => {
   const previewLead = visibleLeads.find((l) => l.id === previewLeadId) || null;
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
-  const handleBulkDelete = () => {
-    selectedIds.forEach((id) => deleteLead(id));
+  const handleBulkDelete = async () => {
+    for (const id of selectedIds) if ((await deleteLead(id)) === false) return;
     setSelectedIds([]);
   };
 
-  const handleExportCSV = () => {
+  const handleExportCSV = async () => {
+    if (mode === 'api') {
+      try {
+        const {data} = await apiRequest<{downloadUrl:string}>('/exports',{method:'POST',body:{exportType:'leads',filters}});
+        await downloadApiFile(data.downloadUrl,'salesdesk_leads_export.csv');
+      } catch(error) {showToast((error as Error).message,'error');}
+      return;
+    }
     exportToCSV(
       'salesdesk_leads_export.csv',
       filteredLeads.map((l) => ({
@@ -139,7 +149,7 @@ export const LeadsPage: React.FC = () => {
               Leads Management
             </h1>
             <Badge variant="primary" size="sm">
-              {filteredLeads.length} leads
+              {filteredCount} leads
             </Badge>
           </div>
           <p className="text-xs md:text-sm text-[#667085] mt-0.5">
@@ -192,7 +202,7 @@ export const LeadsPage: React.FC = () => {
           }}
           viewNameError={viewNameError}
           onSaveViewSubmit={handleSaveView}
-          filteredLeadsCount={filteredLeads.length}
+          filteredLeadsCount={filteredCount}
           filterChips={filterChips}
         />
 
@@ -202,7 +212,7 @@ export const LeadsPage: React.FC = () => {
           onClearFilters={clearFilters}
           users={users}
           dateError={dateError}
-          filteredLeadsCount={filteredLeads.length}
+          filteredLeadsCount={filteredCount}
           activeViewName={activeViewName}
           filterChips={filterChips}
           mobileFilterCount={mobileFilterCount}
@@ -220,8 +230,8 @@ export const LeadsPage: React.FC = () => {
           draftDateError={draftDateError}
           draftCount={draftCount}
           selectedIds={selectedIds}
-          onBulkQualify={() => {
-            selectedIds.forEach((id) => qualifyLead(id));
+          onBulkQualify={async () => {
+            for (const id of selectedIds) if ((await qualifyLead(id)) === false) return;
             setSelectedIds([]);
           }}
           onBulkDelete={handleBulkDelete}
@@ -262,7 +272,7 @@ export const LeadsPage: React.FC = () => {
       <LeadCards paginatedLeads={paginatedLeads} />
 
       <LeadPagination
-        filteredLeadsCount={filteredLeads.length}
+        filteredLeadsCount={filteredCount}
         safePage={safePage}
         totalPages={totalPages}
         pageSize={pageSize}

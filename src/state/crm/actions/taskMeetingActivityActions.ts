@@ -98,18 +98,14 @@ export function createTaskMeetingActivityActions(deps: {
     setMeetings((prev) =>
       prev.map((m) => (m.id === id ? { ...m, status: 'completed', outcome } : m))
     );
-    if (mtg) {
+    if (mtg?.relatedRecord) {
       logActivity({
         type: 'meeting',
         title: `Meeting Completed — ${mtg.title}`,
         description: outcome,
         actorId: currentUser.id,
         actorName: currentUser.name,
-        relatedRecord: mtg.relatedRecord || {
-          type: 'company',
-          id: 'comp-1',
-          title: mtg.companyName,
-        },
+        relatedRecord: mtg.relatedRecord,
       });
     }
     showToast('Meeting outcome logged to timeline');

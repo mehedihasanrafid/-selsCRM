@@ -25,12 +25,15 @@ const envSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().positive().default(24),
   CSRF_HEADER_NAME: z.string().default('x-csrf-token'),
 
-  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  STORAGE_DRIVER: z.enum(['local']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('./storage/uploads'),
   MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
 
   SMTP_HOST: z.string().default('127.0.0.1'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_SECURE: z.enum(['true','false']).default('false').transform(value => value === 'true'),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
   SMTP_FROM: z.string().default('SalesDesk CRM <no-reply@salesdesk.local>'),
 
   WEBSITE_LEAD_WEBHOOK_SECRET: z
@@ -40,3 +43,9 @@ const envSchema = z.object({
 });
 
 export const env = envSchema.parse(process.env);
+
+if (env.NODE_ENV === 'production') {
+  if (!env.DB_PASSWORD || env.DB_USER === 'root') throw new Error('Production requires restricted database credentials.');
+  if (!env.APP_ORIGIN.startsWith('https://')) throw new Error('Production APP_ORIGIN must use HTTPS.');
+  if (env.WEBSITE_LEAD_WEBHOOK_SECRET.startsWith('whsec_local_dev_')) throw new Error('Set a private production website webhook secret.');
+}

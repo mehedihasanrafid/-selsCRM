@@ -10,7 +10,9 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  cacheDir: process.env.VITE_CACHE_DIR || 'node_modules/.vite',
   server: {
+    proxy: { '/api': 'http://127.0.0.1:4001' },
     port: 3000,
     host: true,
   },

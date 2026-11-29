@@ -1,3 +1,4 @@
+import {CRM_DATA_MODE} from '../../services/api/apiClient';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -15,7 +16,7 @@ interface UserMenuProps {
   onToggleOpen: () => void;
   onClose: () => void;
   onResetSeedData: () => void;
-  onLogout: () => void;
+  onLogout: () => void | boolean | Promise<void | boolean>;
 }
 
 export const UserMenu: React.FC<UserMenuProps> = ({
@@ -80,7 +81,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             <Database className="w-4 h-4 text-[#6558DC]" />
             <span>Settings & DB Schema</span>
           </button>
-          <button
+          {CRM_DATA_MODE === 'demo' && <button
             onClick={() => {
               onClose();
               onResetSeedData();
@@ -89,12 +90,12 @@ export const UserMenu: React.FC<UserMenuProps> = ({
           >
             <RotateCcw className="w-4 h-4 text-[#E3A02B]" />
             <span>Reset Demo Seed Data</span>
-          </button>
+          </button>}
           <div className="border-t border-[#DCE1EE] my-1" />
           <button
-            onClick={() => {
+            onClick={async () => {
               onClose();
-              onLogout();
+              if ((await onLogout()) === false) return;
               navigate('/login');
             }}
             className="w-full text-left px-3 py-2 hover:bg-[#FFF5F5] flex items-center gap-2 text-[#DB5867] font-semibold cursor-pointer"

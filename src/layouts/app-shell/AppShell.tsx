@@ -15,12 +15,12 @@ interface AppShellProps {
 
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const {
+    mode,
     currentUser,
     switchRole,
     scopeMode,
     setScopeMode,
     resetSeedData,
-    exportDatabaseSeedJSON,
     logout,
     notifications,
     markNotificationRead,
@@ -84,10 +84,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         onHoverChange={setSidebarHovered}
         onFocusChange={setSidebarFocused}
         mainNavItems={mainNavItems}
-        adminNavItems={ADMIN_NAV_ITEMS}
+        adminNavItems={mode === 'api' && currentUser.role !== 'admin' ? ADMIN_NAV_ITEMS.filter(item=>currentUser.role==='manager'&&item.path==='/users') : ADMIN_NAV_ITEMS}
         visibleLeadsCount={visibleLeads.length}
         visibleDealsCount={visibleDeals.length}
-        onExportDatabaseSeedJSON={exportDatabaseSeedJSON}
       />
 
       {/* MOBILE HEADER (56px) */}
@@ -106,7 +105,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
         mainNavItems={mainNavItems}
-        adminNavItems={ADMIN_NAV_ITEMS}
+        adminNavItems={mode === 'api' && currentUser.role !== 'admin' ? ADMIN_NAV_ITEMS.filter(item=>currentUser.role==='manager'&&item.path==='/users') : ADMIN_NAV_ITEMS}
       />
 
       {/* MAIN CONTENT AREA */}
@@ -124,8 +123,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           onSetScopeMode={setScopeMode}
           onSwitchRole={switchRole}
           onResetSeedData={resetSeedData}
-          onExportDatabaseSeedJSON={exportDatabaseSeedJSON}
-          onLogout={logout}
+            onLogout={logout}
           notifications={notifications}
           unreadCount={unreadCount}
           onMarkNotificationRead={markNotificationRead}

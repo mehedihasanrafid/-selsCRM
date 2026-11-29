@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import { apiRequest } from '../../../services/api/apiClient';
+import {buildDemoReport} from '../model/demoReports';
+import type {DashboardPeriod} from '../../dashboard/model/dashboardMetrics';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Calendar, Edit } from 'lucide-react';
 import { useCRM } from '../../../state/crm/useCRM';
 import { Card, Button, Badge, Modal, TextInput, Select } from '../../../shared/ui';
@@ -10,66 +13,39 @@ import {
 import { formatBDT, exportToCSV } from '../../../shared/utils/formatters';
 
 export const ReportsPage: React.FC = () => {
-  const { currentUser, users, updateUser } = useCRM();
+  const crm = useCRM();
+  const { currentUser, users, updateUser, mode, showToast } = crm;
   const [activeTab, setActiveTab] = useState<
     'overview' | 'funnel' | 'sources' | 'performance' | 'targets' | 'loss' | 'forecast'
   >('overview');
-  const [dateRange, setDateRange] = useState('This Month (Nov 2026)');
+  const [dateRange, setDateRange] = useState<DashboardPeriod>('month');
   const [isTargetModalOpen, setIsTargetModalOpen] = useState(false);
   const [selectedUserIdForTarget, setSelectedUserIdForTarget] = useState(users[0]?.id || 'u-1');
   const [newTargetAmount, setNewTargetAmount] = useState(2500000);
 
-  const stageBars = [
-    { label: 'New', count: 14, value: 3800000, color: '#6558DC' },
-    { label: 'Contacted', count: 10, value: 2500000, color: '#3B82F6' },
-    { label: 'Proposal', count: 6, value: 2800000, color: '#0EA5E9' },
-    { label: 'Negotiation', count: 5, value: 3350000, color: '#14B8A6' },
-    { label: 'Won', count: 12, value: 4200000, color: '#28A76A' },
-    { label: 'Lost', count: 4, value: 1100000, color: '#DB5867' },
-  ];
-
-  const sourceSegments = [
-    { label: 'Website', count: 69, percent: 28, color: '#6558DC' },
-    { label: 'Facebook Ads', count: 55, percent: 22, color: '#3B82F6' },
-    { label: 'Referral', count: 40, percent: 16, color: '#14B8A6' },
-    { label: 'Trade Fair', count: 30, percent: 12, color: '#28A76A' },
-    { label: 'Cold Call', count: 25, percent: 10, color: '#E3A02B' },
-    { label: 'Other', count: 29, percent: 12, color: '#CBD5E1' },
-  ];
-
+  const demo = useMemo(()=>buildDemoReport(crm,dateRange),[crm,dateRange]);
+  const [serverReport, setServerReport] = useState<any>(null);
+  const [error, setError] = useState('');
+  useEffect(()=>{
+    if (mode !== 'api') return;
+    const controller=new AbortController();setServerReport(null);setError('');
+    apiRequest(`/reports/${activeTab}?period=${dateRange}`,{signal:controller.signal}).then(response=>setServerReport(response.data)).catch(err=>{if(!controller.signal.aborted)setError(err.message);});
+    return ()=>controller.abort();
+  },[mode,activeTab,dateRange,users]);
+  const report:any = mode === 'api' ? serverReport : demo;
+  const stageBars:any[] = report?.stageBars || [];
+  const sourceSegments:any[] = report?.sourceSegments || [];
+  const tableRows:any[] = activeTab === 'sources' ? report?.sources || [] : activeTab === 'performance' ? report?.salespeople || [] : activeTab === 'targets' ? report?.targets || [] : activeTab === 'loss' ? report?.reasons || [] : activeTab === 'forecast' ? [report?.thisMonth,report?.nextMonth].filter(Boolean) : stageBars;
   const handleExportCurrentReport = () => {
-    if (activeTab === 'funnel' || activeTab === 'overview') {
-      exportToCSV('salesdesk_pipeline_funnel_report.csv', stageBars);
-    } else if (activeTab === 'sources') {
-      exportToCSV('salesdesk_lead_source_report.csv', sourceSegments);
-    } else if (activeTab === 'performance' || activeTab === 'targets') {
-      exportToCSV(
-        'salesdesk_salesperson_performance.csv',
-        users.map((u) => ({
-          Name: u.name,
-          Role: u.role,
-          Team: u.teamName,
-          Target_BDT: u.targetThisMonth,
-        }))
-      );
-    } else if (activeTab === 'loss') {
-      exportToCSV('salesdesk_lost_deal_analysis.csv', [
-        { Reason: 'Price', Count: 2, Value_BDT: 600000 },
-        { Reason: 'Competitor', Count: 1, Value_BDT: 500000 },
-        { Reason: 'No Budget', Count: 1, Value_BDT: 300000 },
-      ]);
-    } else {
-      exportToCSV('salesdesk_sales_forecast.csv', [
-        { Period: 'This Month (Nov 2026)', Deals: 5, Forecast_BDT: 4850000 },
-        { Period: 'Next Month (Dec 2026)', Deals: 4, Forecast_BDT: 3800000 },
-      ]);
-    }
+    if (!report) {showToast('Wait for the report to load.','info');return;}
+    exportToCSV(`salesdesk_${activeTab}_${dateRange}.csv`,tableRows);
   };
 
-  const handleSaveTarget = (e: React.FormEvent) => {
+  const handleSaveTarget = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateUser(selectedUserIdForTarget, { targetThisMonth: Number(newTargetAmount) });
+    if ((await updateUser(selectedUserIdForTarget, { targetThisMonth: Number(newTargetAmount) })) === false) return;
     setIsTargetModalOpen(false);
+    if (mode === 'api') setServerReport(null);
   };
 
   return (
@@ -95,12 +71,12 @@ export const ReportsPage: React.FC = () => {
             <Calendar className="w-3.5 h-3.5 text-[#6558DC]" />
             <select
               value={dateRange}
-              onChange={(e) => setDateRange(e.target.value)}
+              onChange={(e) => setDateRange(e.target.value as DashboardPeriod)}
               className="bg-transparent focus:outline-none cursor-pointer font-semibold text-[#18213D]"
             >
-              <option>This Month (Nov 2026)</option>
-              <option>Last Month (Oct 2026)</option>
-              <option>Q4 2026</option>
+              <option value="month">This month</option>
+              <option value="lastMonth">Last month</option>
+              <option value="quarter">This quarter</option>
             </select>
           </div>
           <Button
@@ -114,6 +90,7 @@ export const ReportsPage: React.FC = () => {
         </div>
       </div>
 
+      {mode === 'api' && !report && <p role={error ? "alert" : "status"}>{error || 'Loading report…'}</p>}
       {/* 7 Report Navigation Tabs */}
       <div className="flex items-center gap-1.5 border-b border-[#DCE1EE] pb-2 text-xs overflow-x-auto">
         {[
@@ -145,29 +122,29 @@ export const ReportsPage: React.FC = () => {
             <Card className="p-4">
               <div className="text-xs text-[#667085]">Total Leads</div>
               <div className="flex items-center justify-between mt-1.5">
-                <span className="text-2xl font-bold text-[#18213D]">248</span>
-                <span className="text-xs font-bold text-[#28A76A]">▲ +18%</span>
+                <span className="text-2xl font-bold text-[#18213D]">{report?.totalLeads || 0}</span>
+                <span className="text-xs font-bold text-[#28A76A]"></span>
               </div>
             </Card>
             <Card className="p-4">
               <div className="text-xs text-[#667085]">Deals Won</div>
               <div className="flex items-center justify-between mt-1.5">
-                <span className="text-2xl font-bold text-[#18213D]">12</span>
-                <span className="text-xs font-bold text-[#28A76A]">▲ +33%</span>
+                <span className="text-2xl font-bold text-[#18213D]">{report?.dealsWon || 0}</span>
+                <span className="text-xs font-bold text-[#28A76A]"></span>
               </div>
             </Card>
             <Card className="p-4">
               <div className="text-xs text-[#667085]">Win Rate</div>
               <div className="flex items-center justify-between mt-1.5">
-                <span className="text-2xl font-bold text-[#18213D]">32.4%</span>
-                <span className="text-xs font-bold text-[#28A76A]">▲ +5.2%</span>
+                <span className="text-2xl font-bold text-[#18213D]">{report?.winRatePct || 0}%</span>
+                <span className="text-xs font-bold text-[#28A76A]"></span>
               </div>
             </Card>
             <Card className="p-4">
               <div className="text-xs text-[#667085]">Total Won Value</div>
               <div className="flex items-center justify-between mt-1.5">
-                <span className="text-xl font-bold text-[#18213D]">৳ 42,00,000</span>
-                <span className="text-xs font-bold text-[#28A76A]">▲ +27%</span>
+                <span className="text-xl font-bold text-[#18213D]">{formatBDT(report?.totalWonValue || 0)}</span>
+                <span className="text-xs font-bold text-[#28A76A]"></span>
               </div>
             </Card>
           </div>
@@ -180,7 +157,7 @@ export const ReportsPage: React.FC = () => {
 
             <Card className="flex flex-col justify-between">
               <h2 className="text-sm font-bold text-[#18213D] mb-2">Lead Source Breakdown</h2>
-              <LeadSourceDonutSVG segments={sourceSegments} totalLeads={248} />
+              <LeadSourceDonutSVG segments={sourceSegments} totalLeads={report?.totalLeads || 0} />
             </Card>
           </div>
         </div>
@@ -198,20 +175,20 @@ export const ReportsPage: React.FC = () => {
               </p>
             </div>
             <span className="text-xs font-bold text-[#18213D]">
-              Open Pipeline: ৳ 1,24,50,000
+              Open Pipeline: {formatBDT(report?.openPipelineValue || 0)}
             </span>
           </div>
 
           <div className="max-w-xl mx-auto py-2">
             <FunnelChartSVG
-              stages={stageBars.slice(0, 4).map((b) => ({
+              stages={stageBars.filter(s=>!s.isWon&&!s.isLost).map((b) => ({
                 name: b.label,
                 count: b.count,
                 value: b.value,
                 color: b.color,
               }))}
-              totalCount={37}
-              totalValue={12450000}
+              totalCount={report?.openPipelineCount || 0}
+              totalValue={report?.openPipelineValue || 0}
             />
           </div>
 
@@ -231,7 +208,7 @@ export const ReportsPage: React.FC = () => {
                   <td className="py-2.5 px-3 text-center font-semibold">{s.count}</td>
                   <td className="py-2.5 px-3 text-right font-bold">{formatBDT(s.value)}</td>
                   <td className="py-2.5 px-4 text-right text-[#28A76A] font-semibold">
-                    {idx === 0 ? '100%' : `${Math.round((s.count / 14) * 100)}%`}
+                    {stageBars[0]?.count ? `${Math.round(s.count/stageBars[0].count*100)}%` : '0%'}
                   </td>
                 </tr>
               ))}
@@ -258,41 +235,7 @@ export const ReportsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#DCE1EE]">
-              <tr>
-                <td className="py-3 px-4 font-semibold text-[#18213D]">Website</td>
-                <td className="py-3 px-3 text-center">69</td>
-                <td className="py-3 px-3 text-center">28%</td>
-                <td className="py-3 px-3 text-center font-bold text-[#28A76A]">5</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 18,50,000</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-semibold text-[#18213D]">Facebook Ads</td>
-                <td className="py-3 px-3 text-center">55</td>
-                <td className="py-3 px-3 text-center">22%</td>
-                <td className="py-3 px-3 text-center font-bold text-[#28A76A]">3</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 9,50,000</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-semibold text-[#18213D]">Referral</td>
-                <td className="py-3 px-3 text-center">40</td>
-                <td className="py-3 px-3 text-center">16%</td>
-                <td className="py-3 px-3 text-center font-bold text-[#28A76A]">3</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 11,00,000</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-semibold text-[#18213D]">Trade Fair</td>
-                <td className="py-3 px-3 text-center">30</td>
-                <td className="py-3 px-3 text-center">12%</td>
-                <td className="py-3 px-3 text-center font-bold text-[#28A76A]">1</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 3,00,000</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-semibold text-[#18213D]">Cold Call</td>
-                <td className="py-3 px-3 text-center">25</td>
-                <td className="py-3 px-3 text-center">10%</td>
-                <td className="py-3 px-3 text-center font-bold text-[#667085]">0</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 0</td>
-              </tr>
+              {tableRows.map((row,index)=><tr key={row.userId || row.source || row.reason || index}><td className="py-3 px-4 font-semibold text-[#18213D]">{row.source ?? '—'}</td><td className="py-3 px-4 text-center">{row.leadsCount ?? '—'}</td><td className="py-3 px-4 text-center">{row.sharePercent ?? '—'+ '%'}</td><td className="py-3 px-4 text-center">{row.wonDeals ?? '—'}</td><td className="py-3 px-4 text-center">{formatBDT(row.wonRevenue)}</td></tr>)}
             </tbody>
           </table>
         </Card>
@@ -318,33 +261,7 @@ export const ReportsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#DCE1EE]">
-              <tr>
-                <td className="py-3 px-4 font-bold text-[#18213D]">Rafiq Ahmed</td>
-                <td className="py-3 px-3 text-[#667085]">Team Alpha</td>
-                <td className="py-3 px-3 text-center">38</td>
-                <td className="py-3 px-3 text-center">114</td>
-                <td className="py-3 px-3 text-center font-bold text-[#28A76A]">3</td>
-                <td className="py-3 px-3 text-center font-semibold text-[#28A76A]">32%</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 12,00,000</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-bold text-[#18213D]">Mitu Ahmed</td>
-                <td className="py-3 px-3 text-[#667085]">Team Alpha</td>
-                <td className="py-3 px-3 text-center">42</td>
-                <td className="py-3 px-3 text-center">128</td>
-                <td className="py-3 px-3 text-center font-bold text-[#28A76A]">2</td>
-                <td className="py-3 px-3 text-center font-semibold text-[#28A76A]">28%</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 8,50,000</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-bold text-[#18213D]">Sabbir Hossain</td>
-                <td className="py-3 px-3 text-[#667085]">Team Alpha</td>
-                <td className="py-3 px-3 text-center">26</td>
-                <td className="py-3 px-3 text-center">82</td>
-                <td className="py-3 px-3 text-center font-bold text-[#28A76A]">1</td>
-                <td className="py-3 px-3 text-center font-semibold text-[#E3A02B]">19%</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 4,50,000</td>
-              </tr>
+              {tableRows.map((row,index)=><tr key={row.userId || row.source || row.reason || index}><td className="py-3 px-4 font-semibold text-[#18213D]">{row.name ?? '—'}</td><td className="py-3 px-4 text-center">{row.teamName ?? '—'}</td><td className="py-3 px-4 text-center">{row.leadsHandled ?? '—'}</td><td className="py-3 px-4 text-center">{row.activitiesLogged ?? '—'}</td><td className="py-3 px-4 text-center">{row.wonDeals ?? '—'}</td><td className="py-3 px-4 text-center">{row.winRatePercent ?? '—'+ '%'}</td><td className="py-3 px-4 text-center">{formatBDT(row.wonRevenue)}</td></tr>)}
             </tbody>
           </table>
         </Card>
@@ -361,7 +278,7 @@ export const ReportsPage: React.FC = () => {
                 Managers and Admins can configure monthly BDT targets per representative.
               </p>
             </div>
-            {currentUser.role !== 'executive' && (
+            {currentUser.role !== 'executive' && dateRange === 'month' && (
               <Button
                 size="sm"
                 icon={<Edit className="w-3.5 h-3.5" />}
@@ -373,9 +290,10 @@ export const ReportsPage: React.FC = () => {
           </div>
 
           <div className="space-y-4 pt-2">
-            {users.map((u, idx) => {
-              const achieved = idx === 0 ? 1800000 : idx === 1 ? 850000 : 950000;
-              const pct = Math.min(100, Math.round((achieved / u.targetThisMonth) * 100));
+            {(report?.targets || []).map((target:any) => {
+              const u = {id:target.userId,name:target.name,teamName:target.teamName,targetThisMonth:target.target};
+              const achieved = target.achieved;
+              const pct = target.percent || 0;
               return (
                 <div key={u.id} className="p-3 rounded-[5px] border border-[#DCE1EE]">
                   <div className="flex justify-between text-xs font-semibold mb-1.5">
@@ -416,58 +334,13 @@ export const ReportsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#DCE1EE]">
-              <tr>
-                <td className="py-3 px-4 font-bold text-[#DB5867]">Price</td>
-                <td className="py-3 px-3 text-center font-bold">2</td>
-                <td className="py-3 px-3 text-center">50%</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 6,00,000</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-bold text-[#DB5867]">Competitor</td>
-                <td className="py-3 px-3 text-center font-bold">1</td>
-                <td className="py-3 px-3 text-center">25%</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 5,00,000</td>
-              </tr>
-              <tr>
-                <td className="py-3 px-4 font-bold text-[#DB5867]">No Budget</td>
-                <td className="py-3 px-3 text-center font-bold">1</td>
-                <td className="py-3 px-3 text-center">25%</td>
-                <td className="py-3 px-4 text-right font-bold">৳ 3,00,000</td>
-              </tr>
+              {tableRows.map((row,index)=><tr key={row.userId || row.source || row.reason || index}><td className="py-3 px-4 font-semibold text-[#18213D]">{row.reason ?? '—'}</td><td className="py-3 px-4 text-center">{row.lostDeals ?? '—'}</td><td className="py-3 px-4 text-center">{row.sharePercent ?? '—'+ '%'}</td><td className="py-3 px-4 text-center">{formatBDT(row.lostValue)}</td></tr>)}
             </tbody>
           </table>
         </Card>
       )}
 
-      {activeTab === 'forecast' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <Card className="space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-[#DCE1EE]">
-              <h2 className="text-sm font-bold text-[#18213D]">
-                Expected Close: This Month (Nov 2026)
-              </h2>
-              <Badge variant="primary">5 Deals</Badge>
-            </div>
-            <div className="text-2xl font-bold text-[#28A76A]">৳ 53,50,000</div>
-            <p className="text-xs text-[#667085]">
-              Includes deals in Proposal Sent (৳ 15,00,000) and Negotiation (৳ 38,50,000).
-            </p>
-          </Card>
-
-          <Card className="space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-[#DCE1EE]">
-              <h2 className="text-sm font-bold text-[#18213D]">
-                Expected Close: Next Month (Dec 2026)
-              </h2>
-              <Badge variant="info">4 Deals</Badge>
-            </div>
-            <div className="text-2xl font-bold text-[#6558DC]">৳ 38,00,000</div>
-            <p className="text-xs text-[#667085]">
-              Includes Apex ERP Implementation (৳ 12,00,000) and Skyline CRM Project (৳ 10,00,000).
-            </p>
-          </Card>
-        </div>
-      )}
+      {activeTab === 'forecast' && <div className="grid grid-cols-1 md:grid-cols-2 gap-5">{tableRows.map(bucket=><Card key={bucket.label} className="space-y-3"><div className="flex items-center justify-between pb-2 border-b border-[#DCE1EE]"><h2 className="text-sm font-bold text-[#18213D]">Expected close: {bucket.label}</h2><Badge variant="primary">{bucket.dealsCount} Deals</Badge></div><div className="text-2xl font-bold text-[#28A76A]">{formatBDT(bucket.totalValue)}</div>{bucket.stages.map((stage:any)=><p key={stage.stageId || stage.stageName} className="text-xs text-[#667085]">{stage.stageName}: {stage.count} deals · {formatBDT(stage.value)}</p>)}</Card>)}</div>}
 
       {/* SET MONTHLY TARGET MODAL (D30) */}
       <Modal

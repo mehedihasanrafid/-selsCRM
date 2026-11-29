@@ -22,6 +22,8 @@ export const STORAGE_PREFIX = 'salesdesk_v2_';
 
 export function loadFromStorage<T>(key: string, fallback: T): T {
   try {
+    const snapshot = localStorage.getItem(STORAGE_PREFIX + 'snapshot');
+    if (snapshot) {const state=JSON.parse(snapshot);if(Object.prototype.hasOwnProperty.call(state,key))return state[key] as T;}
     const raw = localStorage.getItem(STORAGE_PREFIX + key);
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
@@ -43,22 +45,13 @@ export function saveCRMStateToStorage(state: {
   pipelines: Pipeline[];
   customFields: CustomField[];
   trashItems: TrashItem[];
+  currentUser?: User; attachments?: Attachment[]; automations?: AutomationRule[]; auditLogs?: AuditLogItem[]; importJobs?: ImportJob[]; notifications?: Notification[];
 }) {
   try {
-    localStorage.setItem(STORAGE_PREFIX + 'leads', JSON.stringify(state.leads));
-    localStorage.setItem(STORAGE_PREFIX + 'deals', JSON.stringify(state.deals));
-    localStorage.setItem(STORAGE_PREFIX + 'contacts', JSON.stringify(state.contacts));
-    localStorage.setItem(STORAGE_PREFIX + 'companies', JSON.stringify(state.companies));
-    localStorage.setItem(STORAGE_PREFIX + 'tasks', JSON.stringify(state.tasks));
-    localStorage.setItem(STORAGE_PREFIX + 'meetings', JSON.stringify(state.meetings));
-    localStorage.setItem(STORAGE_PREFIX + 'activities', JSON.stringify(state.activities));
-    localStorage.setItem(STORAGE_PREFIX + 'users', JSON.stringify(state.users));
-    localStorage.setItem(STORAGE_PREFIX + 'teams', JSON.stringify(state.teams));
-    localStorage.setItem(STORAGE_PREFIX + 'pipelines', JSON.stringify(state.pipelines));
-    localStorage.setItem(STORAGE_PREFIX + 'customFields', JSON.stringify(state.customFields));
-    localStorage.setItem(STORAGE_PREFIX + 'trashItems', JSON.stringify(state.trashItems));
+    localStorage.setItem(STORAGE_PREFIX + 'snapshot', JSON.stringify(state));
+    return true;
   } catch {
-    // ignore storage quota errors
+    return false;
   }
 }
 

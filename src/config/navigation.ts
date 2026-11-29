@@ -72,6 +72,6 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   { name: 'Automations', path: '/automations', icon: Zap },
   { name: 'Audit Log', path: '/audit', icon: History },
   { name: 'Trash & Restore', path: '/trash', icon: Trash2 },
-  { name: 'Settings & DB Seed', path: '/settings', icon: Settings },
+  { name: 'Settings', path: '/settings', icon: Settings },
   { name: 'Product Landing Page', path: '/landing', icon: Globe },
 ];

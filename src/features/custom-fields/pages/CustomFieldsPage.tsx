@@ -12,11 +12,11 @@ export const CustomFieldsPage: React.FC = () => {
   const [required, setRequired] = useState(false);
   const [optionsText, setOptionsText] = useState('Option A, Option B, Option C');
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!label.trim()) return;
 
-    addCustomField({
+    if ((await addCustomField({
       entityType: entity,
       name: label.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
       label,
@@ -29,7 +29,7 @@ export const CustomFieldsPage: React.FC = () => {
               .map((s) => s.trim())
               .filter(Boolean)
           : undefined,
-    });
+    })) === false) return;
 
     setIsAddOpen(false);
     setLabel('');
@@ -91,7 +91,7 @@ export const CustomFieldsPage: React.FC = () => {
                 </td>
                 <td className="py-3 px-4 text-right">
                   <button
-                    onClick={() => deleteCustomField(cf.id)}
+                    onClick={async () => await deleteCustomField(cf.id)}
                     className="p-1 text-[#667085] hover:text-[#DB5867] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

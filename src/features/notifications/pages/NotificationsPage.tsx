@@ -71,8 +71,8 @@ export const NotificationsPage: React.FC = () => {
           filtered.map((n) => (
             <div
               key={n.id}
-              onClick={() => {
-                markNotificationRead(n.id);
+              onClick={async () => {
+                if ((await markNotificationRead(n.id)) === false) return;
                 if (n.link) navigate(n.link);
               }}
               className={`p-4 flex items-start justify-between gap-4 hover:bg-[#F6F7FC] transition-colors cursor-pointer ${
@@ -110,9 +110,9 @@ export const NotificationsPage: React.FC = () => {
               </div>
               {!n.read && (
                 <button
-                  onClick={(e) => {
+                  onClick={async (e) => {
                     e.stopPropagation();
-                    markNotificationRead(n.id);
+                    if ((await markNotificationRead(n.id)) === false) return;
                   }}
                   className="text-[11px] text-[#6558DC] font-semibold hover:underline shrink-0"
                 >

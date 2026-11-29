@@ -1,3 +1,4 @@
+import type { MaybePromise } from '../../services/api/contracts';
 import type { LeadSaveResult } from '../../features/leads/model/leadValidation';
 import { createContext } from 'react';
 import {
@@ -32,16 +33,29 @@ export interface ToastItem {
 
 export interface CRMContextType {
   now: Date;
+  mode?: 'api' | 'demo';
+  dataRevision?: number;
+  cacheRecords?: (entity: 'contacts'|'companies'|'deals', records: {id:string}[]) => void;
+  leadMeta?: {total: number; totalPages: number};
+  loadLeads?: (query: string, signal?: AbortSignal) => Promise<void>;
+  importFile?: (file: File, policy: 'skip'|'update'|'create_anyway', mapping: Record<string,string>, previewJobId?: string) => Promise<ImportJob | false>;
+  downloadAttachment?: (attachment: Attachment) => Promise<void>;
+  sessionState?: 'loading' | 'authenticated' | 'unauthenticated' | 'error';
+  sessionError?: string;
+  refresh?: () => Promise<void>;
+  changePassword?: (currentPassword: string, newPassword: string) => Promise<boolean>;
+  ensureRecord?: (entity: 'leads' | 'contacts' | 'companies' | 'deals', id: string) => Promise<void>;
+
   isAuthenticated: boolean;
-  login: (email: string, role?: UserRole) => boolean;
-  logout: () => void;
+  login: (email: string, roleOrPassword?: UserRole | string) => MaybePromise<boolean>;
+  logout: () => MaybePromise<void | boolean>;
   currentUser: User;
-  setCurrentUser: (u: User) => void;
-  switchRole: (role: UserRole) => void;
+  setCurrentUser: (u: User) => MaybePromise<void | boolean>;
+  switchRole: (role: UserRole) => MaybePromise<void | boolean>;
   scopeMode: 'all' | 'role_strict';
-  setScopeMode: (mode: 'all' | 'role_strict') => void;
-  resetSeedData: () => void;
-  exportDatabaseSeedJSON: () => void;
+  setScopeMode: (mode: 'all' | 'role_strict') => MaybePromise<void | boolean>;
+  resetSeedData: () => MaybePromise<void | boolean>;
+  exportDatabaseSeedJSON: () => MaybePromise<void | boolean>;
 
   users: User[];
   teams: Team[];
@@ -54,8 +68,8 @@ export interface CRMContextType {
   attachments: Attachment[];
   automations: AutomationRule[];
   toasts: ToastItem[];
-  showToast: (message: string, type?: ToastItem['type']) => void;
-  dismissToast: (id: string) => void;
+  showToast: (message: string, type?: ToastItem['type']) => MaybePromise<void | boolean>;
+  dismissToast: (id: string) => MaybePromise<void | boolean>;
 
   // Visible records
   visibleLeads: Lead[];
@@ -79,12 +93,12 @@ export interface CRMContextType {
   // Lead Actions
   addLead: (
     lead: Omit<Lead, 'id' | 'created'>
-  ) => LeadSaveResult;
-  updateLead: (id: string, updates: Partial<Lead>) => LeadSaveResult;
-  deleteLead: (id: string) => void;
-  qualifyLead: (id: string) => void;
-  unqualifyLead: (id: string, reason: Lead['unqualifiedReason']) => void;
-  reassignLead: (id: string, newOwnerId: string) => void;
+  ) => MaybePromise<LeadSaveResult>;
+  updateLead: (id: string, updates: Partial<Lead>) => MaybePromise<LeadSaveResult>;
+  deleteLead: (id: string) => MaybePromise<void | boolean>;
+  qualifyLead: (id: string) => MaybePromise<void | boolean>;
+  unqualifyLead: (id: string, reason: Lead['unqualifiedReason']) => MaybePromise<void | boolean>;
+  reassignLead: (id: string, newOwnerId: string) => MaybePromise<void | boolean>;
   convertLead: (
     id: string,
     options: {
@@ -94,71 +108,74 @@ export interface CRMContextType {
       dealTitle?: string;
       dealValue?: number;
       pipelineId?: string;
+      companyCustomFields?: Record<string,unknown>;
+      contactCustomFields?: Record<string,unknown>;
+      dealCustomFields?: Record<string,unknown>;
     }
-  ) => { contactId?: string; companyId?: string; dealId?: string };
+  ) => MaybePromise<{ contactId?: string; companyId?: string; dealId?: string } | false>;
 
   // Contact & Company Actions
-  addContact: (contact: Omit<Contact, 'id' | 'created'>) => Contact;
-  updateContact: (id: string, updates: Partial<Contact>) => void;
-  deleteContact: (id: string) => void;
+  addContact: (contact: Omit<Contact, 'id' | 'created'>) => MaybePromise<Contact | false>;
+  updateContact: (id: string, updates: Partial<Contact>) => MaybePromise<void | boolean>;
+  deleteContact: (id: string) => MaybePromise<void | boolean>;
   mergeContacts: (
     primaryId: string,
     secondaryId: string,
     survivingData: Partial<Contact>
-  ) => void;
+  ) => MaybePromise<void | boolean>;
 
   addCompany: (
     company: Omit<Company, 'id' | 'created' | 'contactsCount' | 'dealsCount'>
-  ) => Company;
-  updateCompany: (id: string, updates: Partial<Company>) => void;
-  deleteCompany: (id: string) => void;
+  ) => MaybePromise<Company | false>;
+  updateCompany: (id: string, updates: Partial<Company>) => MaybePromise<void | boolean>;
+  deleteCompany: (id: string) => MaybePromise<void | boolean>;
 
   // Deal Actions
-  addDeal: (deal: Omit<Deal, 'id' | 'created'>) => Deal;
-  updateDeal: (id: string, updates: Partial<Deal>) => void;
-  moveDealStage: (id: string, newStageId: string) => { success: boolean; error?: string };
-  markDealWon: (id: string) => void;
-  markDealLost: (id: string, reason: Deal['lossReason']) => void;
-  deleteDeal: (id: string) => void;
+  addDeal: (deal: Omit<Deal, 'id' | 'created'>) => MaybePromise<Deal | false>;
+  updateDeal: (id: string, updates: Partial<Deal>) => MaybePromise<void | boolean>;
+  moveDealStage: (id: string, newStageId: string) => MaybePromise<{ success: boolean; error?: string }>;
+  markDealWon: (id: string) => MaybePromise<void | boolean>;
+  markDealLost: (id: string, reason: Deal['lossReason']) => MaybePromise<void | boolean>;
+  deleteDeal: (id: string) => MaybePromise<void | boolean>;
 
   // Task & Meeting Actions
-  addTask: (task: Omit<Task, 'id'>) => TaskSaveResult;
-  updateTask: (id: string, updates: Partial<Task>) => TaskSaveResult;
-  toggleTaskComplete: (id: string) => void;
-  deleteTask: (id: string) => void;
-  addMeeting: (mtg: Omit<Meeting, 'id'>) => void;
-  logMeetingOutcome: (id: string, outcome: string) => void;
+  addTask: (task: Omit<Task, 'id'>) => MaybePromise<TaskSaveResult>;
+  updateTask: (id: string, updates: Partial<Task>) => MaybePromise<TaskSaveResult>;
+  toggleTaskComplete: (id: string) => MaybePromise<void | boolean>;
+  deleteTask: (id: string) => MaybePromise<void | boolean>;
+  addMeeting: (mtg: Omit<Meeting, 'id'>) => MaybePromise<void | boolean>;
+  logMeetingOutcome: (id: string, outcome: string) => MaybePromise<void | boolean>;
 
   // Activity & Attachment Actions
-  logActivity: (act: Omit<Activity, 'id' | 'timestamp'>) => void;
+  logActivity: (act: Omit<Activity, 'id' | 'timestamp'>) => MaybePromise<void | boolean>;
   uploadAttachment: (
     att: Omit<Attachment, 'id' | 'uploadedAt' | 'uploadedBy'>
-  ) => { success: boolean; error?: string };
-  deleteAttachment: (id: string) => void;
+  ) => MaybePromise<{ success: boolean; error?: string }>;
+  deleteAttachment: (id: string) => MaybePromise<void | boolean>;
 
   // Notifications
-  markNotificationRead: (id: string) => void;
-  markAllNotificationsRead: () => void;
+  markNotificationRead: (id: string) => MaybePromise<void | boolean>;
+  markAllNotificationsRead: () => MaybePromise<void | boolean>;
 
   // Admin & Config Actions
-  restoreTrashItem: (id: string) => void;
-  permanentDeleteTrashItem: (id: string) => void;
-  addCustomField: (field: Omit<CustomField, 'id'>) => void;
-  deleteCustomField: (id: string) => void;
-  addUser: (user: Omit<User, 'id'>) => void;
-  updateUser: (id: string, updates: Partial<User>) => void;
-  deactivateUser: (userId: string, reassignToUserId: string) => void;
-  addTeam: (team: Omit<Team, 'id'>) => void;
-  updateTeam: (id: string, updates: Partial<Team>) => void;
-  addPipeline: (name: string, stages: Omit<DealStage, 'id'>[]) => void;
-  updatePipelineStages: (pipelineId: string, stages: DealStage[]) => void;
+  restoreTrashItem: (id: string) => MaybePromise<void | boolean>;
+  permanentDeleteTrashItem: (id: string) => MaybePromise<void | boolean>;
+  addCustomField: (field: Omit<CustomField, 'id'>) => MaybePromise<void | boolean>;
+  deleteCustomField: (id: string) => MaybePromise<void | boolean>;
+  addUser: (user: Omit<User, 'id'> & {password?: string}) => MaybePromise<void | boolean>;
+  updateUser: (id: string, updates: Partial<User>) => MaybePromise<void | boolean>;
+  deactivateUser: (userId: string, reassignToUserId: string) => MaybePromise<void | boolean>;
+  addTeam: (team: Omit<Team, 'id'>) => MaybePromise<void | boolean>;
+  updateTeam: (id: string, updates: Partial<Team>) => MaybePromise<void | boolean>;
+  addPipeline: (name: string, stages: Omit<DealStage, 'id'>[]) => MaybePromise<void | boolean>;
+  updatePipelineStages: (pipelineId: string, stages: DealStage[]) => MaybePromise<void | boolean>;
   runBulkImport: (
     fileName: string,
     policy: 'skip' | 'update' | 'create_anyway',
     sampleRowsCount?: number
-  ) => ImportJob;
-  toggleAutomation: (id: string) => void;
-  addAutomation: (rule: Omit<AutomationRule, 'id' | 'createdBy'>) => void;
+  ) => MaybePromise<ImportJob | false>;
+  toggleAutomation: (id: string) => MaybePromise<void | boolean>;
+  addAutomation: (rule: Omit<AutomationRule, 'id' | 'createdBy'>) => MaybePromise<void | boolean>;
 }
 
 export const CRMContext = createContext<CRMContextType | undefined>(undefined);

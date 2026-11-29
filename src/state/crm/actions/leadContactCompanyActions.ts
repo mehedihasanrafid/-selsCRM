@@ -196,35 +196,38 @@ export function createLeadContactCompanyActions(deps: {
       dealTitle?: string;
       dealValue?: number;
       pipelineId?: string;
+      companyCustomFields?: Record<string,unknown>; contactCustomFields?: Record<string,unknown>; dealCustomFields?: Record<string,unknown>;
     }
   ) => {
     const lead = leads.find((l) => l.id === id);
-    if (!lead) return {};
+    if (!lead) return false as const;
+    if (lead.convertedAt) {showToast('This lead is already converted.','info');return false as const;}
+    if (lead.status !== 'Qualified') {showToast('Qualify the lead before converting.','error');return false as const;}
 
     let companyId =
       companies.find((c) => c.name.toLowerCase() === lead.company.toLowerCase())?.id ||
-      `comp-${Date.now()}`;
+      (options.createCompany ? `comp-${crypto.randomUUID()}` : '');
     if (options.createCompany && !companies.some((c) => c.id === companyId)) {
       const newCompany: Company = {
         id: companyId,
         name: lead.company,
         phone: lead.phone,
         email: lead.email,
-        website: `https://${lead.company.toLowerCase().replace(/[^a-z0-9]/g, '')}.com.bd`,
+        website: '',
         address: 'Dhaka, Bangladesh',
         industry: lead.customFields?.industry_vertical || 'Enterprise',
         accountTier: 'Enterprise',
         ownerId: lead.ownerId,
         ownerName: lead.ownerName,
-        contactsCount: 1,
+        contactsCount: options.createContact ? 1 : 0,
         dealsCount: options.createDeal ? 1 : 0,
         openDealsValue: options.dealValue || 1000000,
-        created: new Date().toISOString(),
+        created: new Date().toISOString(), customFields:options.companyCustomFields,
       };
       setCompanies((prev) => [newCompany, ...prev]);
     }
 
-    let contactId = `cnt-${Date.now()}`;
+    let contactId = options.createContact ? `cnt-${crypto.randomUUID()}` : '';
     if (options.createContact) {
       const newContact: Contact = {
         id: contactId,
@@ -239,7 +242,7 @@ export function createLeadContactCompanyActions(deps: {
         ownerId: lead.ownerId,
         ownerName: lead.ownerName,
         created: new Date().toISOString(),
-        notes: lead.notes,
+        notes: lead.notes, customFields:options.contactCustomFields,
       };
       setContacts((prev) => [newContact, ...prev]);
     }
@@ -269,7 +272,7 @@ export function createLeadContactCompanyActions(deps: {
         ownerId: lead.ownerId,
         ownerName: lead.ownerName,
         created: new Date().toISOString(),
-        tags: lead.tags,
+        tags: lead.tags, customFields:options.dealCustomFields,
         stageHistory: [
           {
             stageId: firstStage.id,

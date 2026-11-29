@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React, { useState, useEffect } from 'react';
 import {
   Modal,
@@ -24,7 +25,7 @@ interface DealFormModalProps {
   contacts: Contact[];
   customFields: CustomField[];
   currentUser: User;
-  onAddDeal: (deal: Omit<Deal, 'id' | 'created'>) => void;
+  onAddDeal: CRMContextType['addDeal'];
 }
 
 export const DealFormModal: React.FC<DealFormModalProps> = ({
@@ -57,17 +58,17 @@ export const DealFormModal: React.FC<DealFormModalProps> = ({
     setNewDealStage(initialStageId);
   }, [initialStageId]);
 
-  const handleCreateDeal = (e: React.FormEvent) => {
+  const handleCreateDeal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDealTitle.trim()) return;
 
-    onAddDeal({
+    if ((await onAddDeal({
       title: newDealTitle,
       pipelineId: activePipeline.id,
       stageId: newDealStage || activePipeline.stages[0].id,
-      companyId: 'comp-1',
+      companyId: companies.find(company=>company.name===newDealCompany)?.id || '',
       companyName: newDealCompany,
-      contactId: 'cnt-1',
+      contactId: contacts.find(contact=>contact.name===newDealContact)?.id || '',
       contactName: newDealContact,
       value: Number(newDealValue),
       priority: newDealPriority,
@@ -75,7 +76,7 @@ export const DealFormModal: React.FC<DealFormModalProps> = ({
       ownerId: currentUser.id,
       ownerName: currentUser.name,
       customFields: newDealCustomFields,
-    });
+    })) === false) return;
 
     onClose();
     setNewDealTitle('');

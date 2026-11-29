@@ -4,7 +4,7 @@ import { Card, Button, Badge, TextInput, Select } from '../../../shared/ui';
 
 export const SettingsPage: React.FC = () => {
   const {
-    showToast,
+    mode,
     exportDatabaseSeedJSON,
     resetSeedData,
     rawLeads,
@@ -27,11 +27,11 @@ export const SettingsPage: React.FC = () => {
   const dbTables = [
     { table: 'users', rows: users.length, pk: 'id (UUID/VARCHAR)', fk: 'team_id -> teams.id', cols: 'name, email, role, status, target_this_month, achieved_this_month' },
     { table: 'teams', rows: teams.length, pk: 'id (VARCHAR)', fk: 'manager_id -> users.id', cols: 'name, member_ids[], total_target, achieved_value' },
-    { table: 'leads', rows: rawLeads.length, pk: 'id (VARCHAR)', fk: 'owner_id -> users.id', cols: 'name, company, phone (+880), email, source, status, lead_score, estimated_budget, custom_fields (JSONB), version' },
+    { table: 'leads', rows: rawLeads.length, pk: 'id (VARCHAR)', fk: 'owner_id -> users.id', cols: 'name, company, phone (+880), email, source, status, lead_score, estimated_budget, custom_fields (JSON), version' },
     { table: 'contacts', rows: rawContacts.length, pk: 'id (VARCHAR)', fk: 'company_id -> companies.id, owner_id -> users.id', cols: 'name, phone, email, designation, relationship_role, tags[]' },
-    { table: 'companies', rows: companies.length, pk: 'id (VARCHAR)', fk: 'owner_id -> users.id', cols: 'name, industry, account_tier, employee_count, annual_revenue_bdt, address, custom_fields (JSONB)' },
+    { table: 'companies', rows: companies.length, pk: 'id (VARCHAR)', fk: 'owner_id -> users.id', cols: 'name, industry, account_tier, employee_count, annual_revenue_bdt, address, custom_fields (JSON)' },
     { table: 'pipelines & deal_stages', rows: pipelines.length, pk: 'id (VARCHAR)', fk: 'pipeline_id -> pipelines.id', cols: 'name, is_default, stages[id, name, color, order, probability, is_won, is_lost]' },
-    { table: 'deals', rows: rawDeals.length, pk: 'id (VARCHAR)', fk: 'pipeline_id, stage_id, company_id, contact_id, owner_id', cols: 'title, value (DECIMAL), probability, priority, health_status, expected_close, loss_reason, stage_history (JSONB)' },
+    { table: 'deals', rows: rawDeals.length, pk: 'id (VARCHAR)', fk: 'pipeline_id, stage_id, company_id, contact_id, owner_id', cols: 'title, value (DECIMAL), probability, priority, health_status, expected_close, loss_reason, stage_history (JSON)' },
     { table: 'tasks & meetings', rows: visibleTasks.length + visibleMeetings.length, pk: 'id (VARCHAR)', fk: 'assignee_id -> users.id, related_record_id', cols: 'title, due_date, due_time, status, priority, type, outcome' },
     { table: 'activities', rows: visibleActivities.length, pk: 'id (VARCHAR)', fk: 'actor_id -> users.id, related_record_id', cols: 'type, title, description, call_outcome, timestamp' },
     { table: 'custom_fields', rows: customFields.length, pk: 'id (VARCHAR)', fk: '—', cols: 'entity_type, name, label, type, required, options[]' },
@@ -43,25 +43,25 @@ export const SettingsPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl md:text-2xl font-bold text-[#18213D] tracking-tight">
-              System Settings & Database Seed
+              Settings
             </h1>
             <Badge variant="primary" size="sm">
-              D43 · Backend-Compatible
+              {mode === 'demo' ? 'Demo' : 'Live'}
             </Badge>
           </div>
           <p className="text-xs md:text-sm text-[#667085] mt-0.5">
-            Regional CRM configuration and normalized relational seed data ready for PostgreSQL / Prisma / REST APIs.
+            Workspace policies and data overview.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        {mode === 'demo' && <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={resetSeedData}>
-            Reset Demo Seed Data
+            Reset demo data
           </Button>
           <Button variant="primary" size="sm" onClick={exportDatabaseSeedJSON}>
-            Download Full DB Seed (.json)
+            Download demo data (.json)
           </Button>
-        </div>
+        </div>}
       </div>
 
       <div className="flex items-center gap-4 border-b border-[#DCE1EE] text-xs font-semibold">
@@ -83,7 +83,7 @@ export const SettingsPage: React.FC = () => {
               : 'border-transparent text-[#667085]'
           }`}
         >
-          Backend & Relational DB Schema ({dbTables.reduce((s, t) => s + t.rows, 0)} Seeded Rows)
+          Data overview ({mode === 'demo' ? 'demo records' : 'loaded records'})
         </button>
       </div>
 
@@ -142,14 +142,8 @@ export const SettingsPage: React.FC = () => {
 
           <div className="pt-4 border-t border-[#DCE1EE] flex items-center justify-between">
             <span className="text-xs text-[#667085]">
-              All mutations persist locally in browser storage until reset.
+              {mode === 'demo' ? 'Demo changes are saved in this browser.' : 'BDT currency and Asia/Dhaka display time are configured by the server.'}
             </span>
-            <Button
-              variant="primary"
-              onClick={() => showToast('System configuration saved')}
-            >
-              Save Configuration
-            </Button>
           </div>
         </Card>
       ) : (
@@ -157,10 +151,10 @@ export const SettingsPage: React.FC = () => {
           <div className="p-4 border-b border-[#DCE1EE] bg-[#F6F7FC] flex items-center justify-between">
             <div>
               <h3 className="text-sm font-bold text-[#18213D]">
-                Normalized Relational Database Schema & Seed Inventory
+                Workspace Data Overview
               </h3>
               <p className="text-xs text-[#667085]">
-                Every frontend entity uses UUID/foreign-key relations (`owner_id`, `company_id`, `contact_id`, `pipeline_id`, `stage_id`) ready for PostgreSQL / MySQL / Prisma.
+                Counts show records currently loaded in this view. Live records are stored in MySQL through the API.
               </p>
             </div>
           </div>
@@ -169,7 +163,7 @@ export const SettingsPage: React.FC = () => {
               <thead className="bg-white text-[#667085] border-b border-[#DCE1EE]">
                 <tr>
                   <th className="py-3 px-4 font-semibold">Table Name</th>
-                  <th className="py-3 px-3 font-semibold text-center">Seeded Rows</th>
+                  <th className="py-3 px-3 font-semibold text-center">Loaded Rows</th>
                   <th className="py-3 px-3 font-semibold">Primary & Foreign Keys</th>
                   <th className="py-3 px-4 font-semibold">Core Columns</th>
                 </tr>

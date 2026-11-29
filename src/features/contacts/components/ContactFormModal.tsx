@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React, { useState } from 'react';
 import {
   Modal,
@@ -23,7 +24,7 @@ interface ContactFormModalProps {
   currentUser: User;
   customFields: CustomField[];
   checkDuplicate: (phone: string, email: string) => DuplicateMatch | null;
-  onAddContact: (contact: Omit<Contact, 'id' | 'created'>) => void;
+  onAddContact: CRMContextType['addContact'];
 }
 
 export const ContactFormModal: React.FC<ContactFormModalProps> = ({
@@ -49,13 +50,13 @@ export const ContactFormModal: React.FC<ContactFormModalProps> = ({
 
   const duplicateMatch = checkDuplicate(form.phone, form.email);
 
-  const handleCreateContact = (e: React.FormEvent) => {
+  const handleCreateContact = async (e: React.FormEvent) => {
     e.preventDefault();
     const owner = users.find((u) => u.id === form.ownerId) || currentUser;
     const comp = visibleCompanies.find(
       (c) => c.name.toLowerCase() === form.companyName.toLowerCase()
     );
-    onAddContact({
+    if ((await onAddContact({
       name: form.name,
       phone: normalizeBDPhone(form.phone),
       email: form.email,
@@ -69,7 +70,7 @@ export const ContactFormModal: React.FC<ContactFormModalProps> = ({
       ownerId: owner.id,
       ownerName: owner.name,
       customFields: form.customFields,
-    });
+    })) === false) return;
     onClose();
     setForm({
       name: '',

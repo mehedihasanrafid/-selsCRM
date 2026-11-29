@@ -1,3 +1,4 @@
+import {useServerList} from '../../../shared/hooks/useServerList';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -16,18 +17,20 @@ import { exportToCSV } from '../../../shared/utils/formatters';
 import { CompanyFormModal } from '../components/CompanyFormModal';
 
 export const CompaniesPage: React.FC = () => {
-  const { visibleCompanies, customFields, addCompany, deleteCompany, currentUser } =
+  const { mode, visibleCompanies, customFields, addCompany, deleteCompany, currentUser } =
     useCRM();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddOpen, setIsAddOpen] = useState(false);
 
-  const filtered = visibleCompanies.filter(
+  const demoFiltered = visibleCompanies.filter(
     (c) =>
       c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.industry.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.address.toLowerCase().includes(searchTerm.toLowerCase())
   );
+  const list = useServerList('companies',{search:searchTerm},demoFiltered);
+  const filtered = list.rows;
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
@@ -38,7 +41,7 @@ export const CompaniesPage: React.FC = () => {
               Companies & Accounts
             </h1>
             <Badge variant="primary" size="sm">
-              D15 · {filtered.length} Accounts
+              D15 · {list.total} Accounts
             </Badge>
           </div>
           <p className="text-xs md:text-sm text-[#667085] mt-0.5">
@@ -51,7 +54,7 @@ export const CompaniesPage: React.FC = () => {
             size="sm"
             variant="outline"
             icon={<Download className="w-3.5 h-3.5" />}
-            onClick={() =>
+            onClick={() => mode === 'api' ? list.exportRows() :
               exportToCSV(
                 'salesdesk_companies.csv',
                 filtered.map((c) => ({
@@ -127,9 +130,9 @@ export const CompaniesPage: React.FC = () => {
               <span>{c.contactsCount} Contacts</span>
               <span>{c.dealsCount} Active Deals</span>
               <button
-                onClick={(e) => {
+                onClick={async (e) => {
                   e.stopPropagation();
-                  deleteCompany(c.id);
+                  if ((await deleteCompany(c.id)) === false) return;
                 }}
                 className="text-[#667085] hover:text-[#DB5867] p-1"
                 title="Soft Delete Company"
@@ -142,6 +145,7 @@ export const CompaniesPage: React.FC = () => {
       </div>
 
       {/* D17: ADD COMPANY MODAL */}
+      {list.controls}
       <CompanyFormModal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}

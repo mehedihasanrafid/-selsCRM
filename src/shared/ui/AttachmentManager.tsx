@@ -1,3 +1,5 @@
+import {useCRM} from '../../state/crm/useCRM';
+import type { CRMContextType } from '../../state/crm/CRMContext';
 import React, { useRef } from 'react';
 import { UploadCloud, FileText, Trash2 } from 'lucide-react';
 import { Attachment } from '../../types';
@@ -8,31 +10,38 @@ export const AttachmentManager: React.FC<{
   entityType: 'deal' | 'company' | 'lead';
   entityId: string;
   attachments: Attachment[];
-  onUpload: (att: Omit<Attachment, 'id' | 'uploadedAt' | 'uploadedBy'>) => { success: boolean; error?: string };
+  onUpload: CRMContextType['uploadAttachment'];
   onDelete: (id: string) => void;
 }> = ({ entityType, entityId, attachments, onUpload, onDelete }) => {
+  const {mode, downloadAttachment} = useCRM();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const entityAttachments = attachments.filter(
     (a) => a.entityType === entityType && a.entityId === entityId
   );
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    onUpload({
+    const bytes = await file.arrayBuffer();
+    if (bytes.byteLength > 10 * 1024 * 1024) { window.alert('Choose a file up to 10 MB.'); return; }
+    let binary = '';
+    for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+    const result = await onUpload({
+      contentBase64: btoa(binary),
       fileName: file.name,
       fileSize: file.size,
       fileType: file.type || 'application/octet-stream',
       entityType,
       entityId,
     });
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (result.success && fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleQuickDemoUpload = () => {
-    onUpload({
+  const handleQuickDemoUpload = async () => {
+    await onUpload({
+      contentBase64: btoa('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF'),
       fileName: `Proposal_${entityType.toUpperCase()}_${new Date().toISOString().slice(0, 10)}.pdf`,
-      fileSize: 1840000, // 1.84 MB
+      fileSize: 51,
       fileType: 'application/pdf',
       entityType,
       entityId,
@@ -61,9 +70,9 @@ export const AttachmentManager: React.FC<{
           >
             Choose File
           </Button>
-          <Button size="sm" variant="secondary" onClick={handleQuickDemoUpload}>
+          {mode === 'demo' && <Button size="sm" variant="secondary" onClick={handleQuickDemoUpload}>
             + Attach Sample PDF
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -80,7 +89,7 @@ export const AttachmentManager: React.FC<{
                   <FileText className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="font-semibold text-[#18213D] truncate">{att.fileName}</div>
+                  <button type="button" className="font-semibold text-[#6558DC] truncate underline" onClick={()=>void downloadAttachment?.(att)}>{att.fileName}</button>
                   <div className="text-[11px] text-[#667085]">
                     {formatFileSize(att.fileSize)} · Uploaded by {att.uploadedBy} on {att.uploadedAt}
                   </div>

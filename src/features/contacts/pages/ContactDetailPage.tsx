@@ -1,3 +1,4 @@
+import { useEffect as useRecordEffect } from 'react';
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Trash2, Edit } from 'lucide-react';
@@ -13,6 +14,8 @@ import { formatDate, formatBDT } from '../../../shared/utils/formatters';
 
 export const ContactDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const { ensureRecord } = useCRM();
+  useRecordEffect(() => { if (id) void ensureRecord?.('contacts', id); }, [id, ensureRecord]);
   const navigate = useNavigate();
   const {
     visibleContacts,
@@ -100,8 +103,8 @@ export const ContactDetailPage: React.FC = () => {
             size="sm"
             variant="danger"
             icon={<Trash2 className="w-3.5 h-3.5" />}
-            onClick={() => {
-              deleteContact(contact.id);
+            onClick={async () => {
+              if ((await deleteContact(contact.id)) === false) return;
               navigate('/contacts');
             }}
           >
@@ -163,13 +166,13 @@ export const ContactDetailPage: React.FC = () => {
         title="Edit Contact (D14)"
       >
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            updateContact(contact.id, {
+            if ((await updateContact(contact.id, {
               name: editName,
               phone: editPhone,
               email: editEmail,
-            });
+            })) === false) return;
             setIsEditOpen(false);
           }}
           className="space-y-4"

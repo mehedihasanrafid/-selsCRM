@@ -20,6 +20,8 @@ export function getPool(): Pool {
       bigNumberStrings: true,
       multipleStatements: false,
     });
+    // MySQL NOW() must use UTC even when the host runs in Bangladesh time.
+    pool.on('connection', connection => { connection.query("SET time_zone = '+00:00'"); });
   }
   return pool;
 }

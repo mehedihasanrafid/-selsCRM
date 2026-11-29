@@ -4,6 +4,7 @@ import mysql from 'mysql2/promise';
 import { env } from '../config/env';
 
 export async function runMigrations(targetDbName = env.DB_NAME): Promise<void> {
+  if (!/^[a-zA-Z0-9_]+$/.test(targetDbName)) throw new Error('Invalid database name.');
   const adminConn = await mysql.createConnection({
     host: env.DB_HOST,
     port: env.DB_PORT,
@@ -14,6 +15,7 @@ export async function runMigrations(targetDbName = env.DB_NAME): Promise<void> {
   });
 
   try {
+    await adminConn.query("SET time_zone = '+00:00'");
     await adminConn.query(
       `CREATE DATABASE IF NOT EXISTS \`${targetDbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
     );
@@ -25,7 +27,8 @@ export async function runMigrations(targetDbName = env.DB_NAME): Promise<void> {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    const migrationsRoot = path.resolve(__dirname, '../../prisma/migrations');
+    const migrationsRoot = [path.resolve(__dirname, '../../prisma/migrations'),path.resolve(process.cwd(), 'prisma/migrations')].find(candidate=>fs.existsSync(candidate));
+    if (!migrationsRoot) throw new Error('Packaged SQL migrations are missing.');
     const dirs = fs
       .readdirSync(migrationsRoot, { withFileTypes: true })
       .filter((d) => d.isDirectory())

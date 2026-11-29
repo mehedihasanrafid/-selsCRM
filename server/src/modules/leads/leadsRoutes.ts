@@ -508,6 +508,9 @@ leadsRouter.patch('/leads/:id', requireAuth, async (req, res, next) => {
         throw AppError.versionConflict(Number(existing.version));
       }
 
+      if (existing.converted_at && (body.phone !== undefined && normalizeBDPhone(body.phone) !== existing.phone || body.email !== undefined && normalizeEmail(body.email) !== existing.email)) {
+        throw AppError.validation('Edit the converted contact to change this person’s phone or email.');
+      }
       const nextName = body.name !== undefined ? String(body.name).trim() : existing.name;
       const nextCompany = body.company !== undefined ? String(body.company).trim() : existing.company;
       const nextDesignation =
@@ -722,7 +725,7 @@ leadsRouter.post('/leads/:id/reassign', requireAuth, async (req, res, next) => {
       if (!existing) throw AppError.notFound('Lead not found.');
       assertCanAccessOwner(actor, existing.owner_id, 'Lead not found.');
 
-      if (suppliedVersion !== undefined && suppliedVersion !== Number(existing.version)) {
+      if (!Number.isInteger(suppliedVersion) || suppliedVersion !== Number(existing.version)) {
         throw AppError.versionConflict(Number(existing.version));
       }
 
@@ -1260,6 +1263,17 @@ leadsRouter.post('/leads/:id/convert', requireAuth, async (req, res, next) => {
             actor.user.name,
           ]
         );
+      }
+
+      for (const [entity, entityId, isNew] of [['company',companyId,createCompany&&!existingCompanyId],['contact',contactId,createContact&&!existingContactId],['deal',dealId,createDeal]] as const) {
+        if (!entityId || !isNew) continue;
+        const definitions = await listCustomFieldDefinitions(conn,entity);
+        const checked = validateCustomFieldValues(definitions,entity,req.body?.[`${entity}CustomFields`] || {},false);
+        if (Object.keys(checked.fieldErrors).length) throw AppError.validation(`Complete the ${entity} custom fields before conversion.`,checked.fieldErrors);
+        const table = entity === 'company' ? 'companies' : `${entity}s`;
+        await executeSql(conn,`UPDATE ${table} SET custom_fields_json = ? WHERE id = ?`,[JSON.stringify(checked.normalized),entityId]);
+        await syncCustomFieldValueRows(conn,entity,entityId,definitions,checked.normalized);
+        await writeAuditLog(conn,{actorId:actor.user.id,actorName:actor.user.name,entityType:entity,entityId,entityTitle:lead.name,action:'create',newValue:JSON.stringify({convertedFromLeadId:lead.id,customFields:checked.normalized}),requestId:req.requestId});
       }
 
       // 4. Mark lead converted & preserve lineage

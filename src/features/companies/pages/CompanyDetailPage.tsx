@@ -1,3 +1,4 @@
+import { useEffect as useRecordEffect } from 'react';
 import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
@@ -8,6 +9,8 @@ import { CompanyOrgChart } from '../components/CompanyOrgChart';
 
 export const CompanyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const { ensureRecord } = useCRM();
+  useRecordEffect(() => { if (id) void ensureRecord?.('companies', id); }, [id, ensureRecord]);
   const navigate = useNavigate();
   const {
     visibleCompanies,
@@ -74,8 +77,8 @@ export const CompanyDetailPage: React.FC = () => {
             size="sm"
             variant="danger"
             icon={<Trash2 className="w-3.5 h-3.5" />}
-            onClick={() => {
-              deleteCompany(company.id);
+            onClick={async () => {
+              if ((await deleteCompany(company.id)) === false) return;
               navigate('/companies');
             }}
           >
@@ -106,7 +109,7 @@ export const CompanyDetailPage: React.FC = () => {
           <div className="p-3 rounded-[5px] bg-[#F6F7FC] border border-[#DCE1EE]">
             <span className="text-[#667085] block">Corporate BIN / e-TIN</span>
             <span className="text-xs font-mono font-bold text-[#18213D] mt-1 block">
-              {company.customFields?.tin_number || 'BIN-001928374-0101'}
+              {String(company.customFields?.tin_number ?? '—')}
             </span>
           </div>
         </div>

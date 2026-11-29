@@ -1,3 +1,4 @@
+import { assertIsolatedTestDatabase } from '../isolation';
 import { describe, it, beforeAll as before, afterAll as after } from 'vitest';
 import assert from 'node:assert/strict';
 import request from 'supertest';
@@ -11,6 +12,7 @@ import {
 } from '../../src/jobs/outboxAndWorkerProcessor';
 import { buildXlsxBuffer } from '../../src/integrations/spreadsheetParser';
 
+assertIsolatedTestDatabase();
 const app = createApp();
 
 interface AuthSession {
@@ -655,7 +657,7 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     const rescheduleRes = await request(app)
       .patch(`/api/v1/tasks/${taskId}`)
       .set('Authorization', `Bearer ${execAlphaSession.token}`)
-      .send({ dueDate: '2026-12-25', dueTime: '15:00' });
+      .send({ dueDate: '2026-12-25', dueTime: '15:00', version: taskCreate.body.data.version });
     assert.equal(rescheduleRes.status, 200);
   });
 
@@ -683,7 +685,7 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     assert.equal(previewRes.body.data.totalRows, 4);
 
     // Test 1: 'create_anyway' policy imports unique rows and records DUPLICATE_POLICY_CONFLICT for duplicates without violating DB uniqueness
-    const importCreateAnyway = await request(app)
+    let importCreateAnyway = await request(app)
       .post('/api/v1/imports')
       .set('Authorization', `Bearer ${execAlphaSession.token}`)
       .send({
@@ -691,7 +693,10 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
         fileContentBase64: xlsxBuffer.toString('base64'),
         policy: 'create_anyway',
       });
-    assert.equal(importCreateAnyway.status, 201);
+    assert.equal(importCreateAnyway.status, 202);
+    await runWorkerCycleOnce(100);
+    importCreateAnyway = await request(app).get(`/api/v1/imports/${importCreateAnyway.body.data.id}`).set('Authorization', `Bearer ${execAlphaSession.token}`);
+    assert.equal(importCreateAnyway.status, 200);
     assert.equal(importCreateAnyway.body.data.importedRows, 1);
     assert.equal(importCreateAnyway.body.data.failedRows, 3);
 
@@ -703,7 +708,7 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     assert.ok(errCsv.text.includes('DUPLICATE_POLICY_CONFLICT'));
 
     // Test 2: 'update' policy updates in-scope lead-1 but rejects updating out-of-scope Team Beta lead-4
-    const importUpdate = await request(app)
+    let importUpdate = await request(app)
       .post('/api/v1/imports')
       .set('Authorization', `Bearer ${execAlphaSession.token}`)
       .send({
@@ -711,7 +716,10 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
         fileContentBase64: xlsxBuffer.toString('base64'),
         policy: 'update',
       });
-    assert.equal(importUpdate.status, 201);
+    assert.equal(importUpdate.status, 202);
+    await runWorkerCycleOnce(100);
+    importUpdate = await request(app).get(`/api/v1/imports/${importUpdate.body.data.id}`).set('Authorization', `Bearer ${execAlphaSession.token}`);
+    assert.equal(importUpdate.status, 200);
     assert.equal(importUpdate.body.data.updatedRows, 2); // xlsx1 + lead-1
     assert.equal(importUpdate.body.data.failedRows, 2); // lead-4 cross-scope + bad phone
   });

@@ -1,3 +1,4 @@
+import type { CRMContextType } from '../../../state/crm/CRMContext';
 import React, { useState } from 'react';
 import {
   Modal,
@@ -12,9 +13,7 @@ interface CompanyFormModalProps {
   onClose: () => void;
   customFields: CustomField[];
   currentUser: User;
-  onAddCompany: (
-    company: Omit<Company, 'id' | 'created' | 'contactsCount' | 'dealsCount'>
-  ) => void;
+  onAddCompany: CRMContextType['addCompany'];
 }
 
 export const CompanyFormModal: React.FC<CompanyFormModalProps> = ({
@@ -34,13 +33,13 @@ export const CompanyFormModal: React.FC<CompanyFormModalProps> = ({
     customFields: {} as Record<string, any>,
   });
 
-  const handleCreateCompany = (e: React.FormEvent) => {
+  const handleCreateCompany = async (e: React.FormEvent) => {
     e.preventDefault();
-    onAddCompany({
+    if ((await onAddCompany({
       ...compForm,
       ownerId: currentUser.id,
       ownerName: currentUser.name,
-    });
+    })) === false) return;
     onClose();
     setCompForm({
       name: '',

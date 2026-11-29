@@ -17,6 +17,7 @@ import {
   assertCanAssignOwner,
   buildActorContext,
   buildOwnerScopeSql,
+  buildParentScopeSql,
   canAccessOwner,
 } from '../../policies/scopePolicy';
 import {
@@ -88,6 +89,16 @@ export async function resolveAndAuthorizeRelatedRecord(
     contactId: type === 'contact' ? row.id : null,
     companyId: type === 'company' ? row.id : null,
   };
+}
+
+async function authorizeWorkParent(executor: DbExecutor, actor: ActorContext, row: any, recipientId: string) {
+  const related = row.entity_type && row.entity_id ? {type: row.entity_type, id: row.entity_id} : undefined;
+  const parent = await resolveAndAuthorizeRelatedRecord(executor, actor, related);
+  if (!parent) return;
+  const recipient = await queryOne<any>(executor, "SELECT * FROM users WHERE id = ? AND status = 'active' LIMIT 1", [recipientId]);
+  if (!recipient) throw AppError.validation('Choose an active assignee.');
+  const target = await buildActorContext(executor, {id:recipient.id,name:recipient.name,email:recipient.email,avatar:'',role:recipient.role,teamId:recipient.team_id,teamName:'',status:'active',version:Number(recipient.version)},'parent-check','','parent-check');
+  if (!canAccessOwner(target,parent.ownerId)) throw AppError.forbidden('The assignee cannot access the linked record.');
 }
 
 export function mapActivityRowToDto(row: any) {
@@ -463,8 +474,9 @@ dailyWorkRouter.get('/tasks', requireAuth, async (req, res, next) => {
     const entityId = typeof req.query.entityId === 'string' ? req.query.entityId : '';
 
     const scope = buildOwnerScopeSql(actor, 't.assignee_id');
-    const whereClauses: string[] = [scope.sql];
-    const params: any[] = [...scope.params];
+    const parent = buildParentScopeSql(actor, 't');
+    const whereClauses: string[] = [scope.sql, parent.sql];
+    const params: any[] = [...scope.params, ...parent.params];
 
     if (assigneeFilter && assigneeFilter !== 'All') {
       whereClauses.push('t.assignee_id = ?');
@@ -661,6 +673,7 @@ dailyWorkRouter.patch('/tasks/:id', requireAuth, async (req, res, next) => {
       if (!existing) throw AppError.notFound('Task no longer exists.');
       assertCanAccessOwner(actor, existing.assignee_id, 'Task no longer exists.');
 
+      if (body.version === undefined || Number(body.version) !== Number(existing.version)) throw AppError.versionConflict(Number(existing.version));
       const nextTitle = body.title !== undefined ? String(body.title).trim() : existing.title;
       const nextDesc =
         body.description !== undefined ? String(body.description).trim() : existing.description;
@@ -709,6 +722,7 @@ dailyWorkRouter.patch('/tasks/:id', requireAuth, async (req, res, next) => {
         assertCanAssignOwner(actor, nextAssigneeId);
       }
 
+      await authorizeWorkParent(conn, actor, existing, nextAssigneeId);
       const scheduleChanged =
         nextDate !== existingDateStr ||
         nextTime !== existing.due_time ||
@@ -796,6 +810,8 @@ dailyWorkRouter.post('/tasks/:id/toggle', requireAuth, async (req, res, next) =>
       if (!existing) throw AppError.notFound('Task not found.');
       assertCanAccessOwner(actor, existing.assignee_id, 'Task not found.');
 
+      if (req.body?.version === undefined || Number(req.body.version) !== Number(existing.version)) throw AppError.versionConflict(Number(existing.version));
+      await authorizeWorkParent(conn, actor, existing, existing.assignee_id);
       const nextStatus = existing.status === 'completed' ? 'pending' : 'completed';
       const nextScheduleVersion = Number(existing.schedule_version) + 1;
 
@@ -812,6 +828,10 @@ dailyWorkRouter.post('/tasks/:id/toggle', requireAuth, async (req, res, next) =>
         ]
       );
 
+      if (nextStatus === 'pending') {
+        const due = new Date(existing.due_at);
+        await enqueueOutboxEvent(conn, 'TASK_REMINDER_SCHEDULE', {taskId, scheduleVersion:nextScheduleVersion, assigneeId:existing.assignee_id}, new Date(Math.max(Date.now(), due.getTime()-30*60*1000)));
+      }
       if (nextStatus === 'completed') {
         await executeSql(
           conn,
@@ -868,15 +888,16 @@ dailyWorkRouter.get('/meetings', requireAuth, async (req, res, next) => {
     const actor = req.actor!;
     const pool = getPool();
     const scope = buildOwnerScopeSql(actor, 'm.owner_id');
+    const parent = buildParentScopeSql(actor, 'm');
 
     const rows = await queryRows<any>(
       pool,
       `SELECT m.*, u.name AS owner_name
        FROM meetings m
        INNER JOIN users u ON u.id = m.owner_id
-       WHERE ${scope.sql}
+       WHERE ${scope.sql} AND ${parent.sql}
        ORDER BY m.start_at ASC, m.id ASC`,
-      scope.params
+      [...scope.params, ...parent.params]
     );
 
     return sendSuccess(res, rows.map(mapMeetingRowToDto));
@@ -922,6 +943,7 @@ dailyWorkRouter.post('/meetings', requireAuth, async (req, res, next) => {
 
     const created = await withTransaction(async (conn) => {
       const related = await resolveAndAuthorizeRelatedRecord(conn, actor, body.relatedRecord);
+      await authorizeWorkParent(conn, actor, {entity_type:related?.entityType, entity_id:related?.entityId}, ownerId);
       const mtgId = `mtg-${crypto.randomUUID()}`;
 
       await executeSql(
@@ -988,6 +1010,7 @@ dailyWorkRouter.post('/meetings/:id/outcome', requireAuth, async (req, res, next
       if (!mtg) throw AppError.notFound('Meeting not found.');
       assertCanAccessOwner(actor, mtg.owner_id, 'Meeting not found.');
 
+      await authorizeWorkParent(conn, actor, mtg, mtg.owner_id);
       const isAlreadySameOutcome = mtg.status === 'completed' && mtg.outcome === outcome;
 
       if (!isAlreadySameOutcome) {
@@ -1067,15 +1090,17 @@ dailyWorkRouter.get('/my-day', requireAuth, async (req, res, next) => {
 
     const taskScope = buildOwnerScopeSql(actor, 't.assignee_id');
     const mtgScope = buildOwnerScopeSql(actor, 'm.owner_id');
+    const taskParent = buildParentScopeSql(actor, 't');
+    const mtgParent = buildParentScopeSql(actor, 'm');
 
     const dateTaskRows = await queryRows<any>(
       pool,
       `SELECT t.*, u.name AS assignee_name
        FROM tasks t
        INNER JOIN users u ON u.id = t.assignee_id
-       WHERE t.due_date = ? AND ${taskScope.sql}
+       WHERE t.due_date = ? AND ${taskScope.sql} AND ${taskParent.sql}
        ORDER BY t.due_time ASC, t.id ASC`,
-      [requestedDate, ...taskScope.params]
+      [requestedDate, ...taskScope.params, ...taskParent.params]
     );
 
     const overdueTaskRows = await queryRows<any>(
@@ -1083,9 +1108,9 @@ dailyWorkRouter.get('/my-day', requireAuth, async (req, res, next) => {
       `SELECT t.*, u.name AS assignee_name
        FROM tasks t
        INNER JOIN users u ON u.id = t.assignee_id
-       WHERE t.status != 'completed' AND t.due_at < NOW(3) AND ${taskScope.sql}
+       WHERE t.status != 'completed' AND t.due_at < NOW(3) AND ${taskScope.sql} AND ${taskParent.sql}
        ORDER BY t.due_at ASC, t.id ASC`,
-      [...taskScope.params]
+      [...taskScope.params, ...taskParent.params]
     );
 
     const meetingRows = await queryRows<any>(
@@ -1093,9 +1118,9 @@ dailyWorkRouter.get('/my-day', requireAuth, async (req, res, next) => {
       `SELECT m.*, u.name AS owner_name
        FROM meetings m
        INNER JOIN users u ON u.id = m.owner_id
-       WHERE m.meeting_date = ? AND m.status != 'cancelled' AND ${mtgScope.sql}
+       WHERE m.meeting_date = ? AND m.status != 'cancelled' AND ${mtgScope.sql} AND ${mtgParent.sql}
        ORDER BY m.start_at ASC, m.id ASC`,
-      [requestedDate, ...mtgScope.params]
+      [requestedDate, ...mtgScope.params, ...mtgParent.params]
     );
 
     return sendSuccess(res, {

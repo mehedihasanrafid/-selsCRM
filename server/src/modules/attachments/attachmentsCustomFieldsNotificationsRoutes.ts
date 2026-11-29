@@ -18,7 +18,7 @@ import {
   CustomFieldType,
 } from '../custom-fields/customFieldsService';
 import { resolveAndAuthorizeRelatedRecord } from '../activities/dailyWorkRoutes';
-import { buildOwnerScopeSql } from '../../policies/scopePolicy';
+import { buildOwnerScopeSql, buildParentScopeSql } from '../../policies/scopePolicy';
 
 export const attachmentsCustomFieldsNotificationsRouter = Router();
 
@@ -479,6 +479,13 @@ function mapNotificationRowToDto(row: any) {
   };
 }
 
+function notificationScope(actor: import('../../policies/scopePolicy').ActorContext) {
+  const parent=buildParentScopeSql(actor,'n');
+  const taskParent=buildParentScopeSql(actor,'nt');
+  const taskOwner=buildOwnerScopeSql(actor,'nt.assignee_id');
+  return {sql:`(${parent.sql} OR (n.entity_type = 'task' AND EXISTS (SELECT 1 FROM tasks nt WHERE nt.id = n.entity_id AND ${taskOwner.sql} AND ${taskParent.sql})))`,params:[...parent.params,...taskOwner.params,...taskParent.params]};
+}
+
 attachmentsCustomFieldsNotificationsRouter.get(
   '/notifications',
   requireAuth,
@@ -486,18 +493,19 @@ attachmentsCustomFieldsNotificationsRouter.get(
     try {
       const actor = req.actor!;
       const pool = getPool();
+      const scope=notificationScope(actor);
       const rows = await queryRows<any>(
         pool,
-        `SELECT * FROM notifications
-         WHERE recipient_id = ?
+        `SELECT n.* FROM notifications n
+         WHERE recipient_id = ? AND ${scope.sql}
          ORDER BY created_at DESC, id DESC
          LIMIT 100`,
-        [actor.user.id]
+        [actor.user.id,...scope.params]
       );
       const unreadRow = await queryOne<{ cnt: number }>(
         pool,
-        `SELECT COUNT(*) AS cnt FROM notifications WHERE recipient_id = ? AND is_read = 0`,
-        [actor.user.id]
+        `SELECT COUNT(*) AS cnt FROM notifications n WHERE recipient_id = ? AND is_read = 0 AND ${scope.sql}`,
+        [actor.user.id,...scope.params]
       );
 
       return sendSuccess(res, rows.map(mapNotificationRowToDto), {
@@ -515,10 +523,11 @@ attachmentsCustomFieldsNotificationsRouter.get(
   async (req, res, next) => {
     try {
       const actor = req.actor!;
+      const scope=notificationScope(actor);
       const row = await queryOne<{ cnt: number }>(
         getPool(),
-        `SELECT COUNT(*) AS cnt FROM notifications WHERE recipient_id = ? AND is_read = 0`,
-        [actor.user.id]
+        `SELECT COUNT(*) AS cnt FROM notifications n WHERE recipient_id = ? AND is_read = 0 AND ${scope.sql}`,
+        [actor.user.id,...scope.params]
       );
       return sendSuccess(res, { unreadCount: Number(row?.cnt || 0) });
     } catch (err) {

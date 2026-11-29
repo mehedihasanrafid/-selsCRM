@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import { apiRequest } from '../../../services/api/apiClient';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   Briefcase,
@@ -25,6 +26,7 @@ import { selectAllowedOwnerIds } from '../../../state/crm/selectors/visibilitySe
 
 export const DashboardPage: React.FC = () => {
   const {
+    mode,
     currentUser,
     now, users, teams, pipelines, scopeMode,
     visibleLeads,
@@ -37,7 +39,7 @@ export const DashboardPage: React.FC = () => {
   } = useCRM();
 
   const [dateRange, setDateRange] = useState<DashboardPeriod>('month');
-  const [funnelMode, setFunnelMode] = useState<'baseline' | 'live_seed'>('baseline');
+  const [funnelMode, setFunnelMode] = useState<'baseline' | 'live_seed'>(mode === 'api' ? 'live_seed' : 'baseline');
   const navigate = useNavigate();
 
   const isExecutive = currentUser.role === 'executive';
@@ -51,10 +53,20 @@ export const DashboardPage: React.FC = () => {
   const liveOpenValue = liveOpenDeals.reduce((s, d) => s + d.value, 0);
 
   const scopeCaption = scopeMode === 'all' || isAdmin ? 'All records' : isExecutive ? 'My records' : 'Team records';
-  const data = useMemo(() => buildDashboard({
+  const localData = useMemo(() => buildDashboard({
     leads: visibleLeads, deals: visibleDeals, tasks: visibleTasks, activities: visibleActivities,
     users, teams, pipelines, ownerIds: selectAllowedOwnerIds({ scopeMode, currentUser, users, teams }), period: dateRange, now,
   }), [visibleLeads, visibleDeals, visibleTasks, visibleActivities, users, teams, pipelines, scopeMode, currentUser, dateRange, now]);
+  const [serverData, setServerData] = useState<any>(null);
+  const [reportError, setReportError] = useState('');
+  useEffect(() => {
+    if (mode !== 'api') return;
+    const controller = new AbortController();setReportError('');setServerData(null);
+    apiRequest(`/dashboard?period=${dateRange}`, {signal:controller.signal}).then(response=>setServerData(response.data)).catch(error=>{if(!controller.signal.aborted)setReportError(error.message);});
+    return ()=>controller.abort();
+  }, [mode,dateRange,visibleDeals,visibleTasks,visibleLeads]);
+  const data: ReturnType<typeof buildDashboard> | null = mode === 'api' ? serverData : localData;
+  if (!data) return <Card><p role="status">{reportError || 'Loading dashboard…'}</p></Card>;
   const kpis = { newLeads: data.newLeads, newLeadsGrowth: data.leadGrowth.label, newLeadsPrev: `${data.previousLeads} in the previous period`,
     openDeals: data.openDeals, openDealsValue: data.openValue, wonMonth: data.wonCount, wonMonthGrowth: data.wonGrowth.label,
     wonValue: data.wonValue, overdueTasks: data.overdueTasks, overduePrev: 'Current snapshot', targetTotal: data.targetTotal, targetAchieved: data.currentMonthRevenue };
@@ -67,7 +79,7 @@ export const DashboardPage: React.FC = () => {
     : { openDeals: 37, openDealsValue: 12450000 };
 
   const funnelStages =
-    funnelMode === 'live_seed'
+    funnelMode === 'live_seed' && mode === 'api' ? (serverData?.funnelStages || []) : funnelMode === 'live_seed'
       ? [
           {
             name: 'New',
@@ -237,7 +249,7 @@ export const DashboardPage: React.FC = () => {
 
       {/* ROW 2: FUNNEL, DONUT, TARGET VS ACHIEVED */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <Card className="lg:col-span-5 flex flex-col justify-between">
+        <Card className="lg:col-span-5 flex flex-col">
           <div className="flex items-center justify-between mb-3 gap-2">
             <h2 className="text-sm font-bold text-[#18213D]">
               Sales Funnel <span className="font-normal text-[#667085]">(Open Deals)</span>
@@ -262,13 +274,13 @@ export const DashboardPage: React.FC = () => {
           </div>
           <FunnelChartSVG
             stages={funnelStages}
-            totalCount={funnelMode === 'live_seed' ? liveOpenDeals.length : funnelBaseline.openDeals}
-            totalValue={funnelMode === 'live_seed' ? liveOpenValue : funnelBaseline.openDealsValue}
+            totalCount={funnelMode === 'live_seed' ? (mode === 'api' ? data.openDeals : liveOpenDeals.length) : funnelBaseline.openDeals}
+            totalValue={funnelMode === 'live_seed' ? (mode === 'api' ? data.openValue : liveOpenValue) : funnelBaseline.openDealsValue}
             onStageClick={() => navigate('/deals')}
           />
         </Card>
 
-        <Card className="lg:col-span-4 flex flex-col justify-between">
+        <Card className="lg:col-span-4 flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-bold text-[#18213D]">Leads by Source</h2>
             <button
@@ -282,10 +294,9 @@ export const DashboardPage: React.FC = () => {
           {!data.newLeads && <p className="text-xs text-[#667085] mt-2">No leads in the selected period.</p>}
         </Card>
 
-        <Card className="lg:col-span-3 flex flex-col justify-between space-y-4">
+        <Card className="lg:col-span-3 flex flex-col space-y-3">
           <h2 className="text-sm font-bold text-[#18213D]">Target vs. Achieved <span className="font-normal text-[#667085]">(This month)</span></h2>
           {data.targetAvailable ? <>
-            <p className="text-xs text-[#667085]">Current-month targets for visible sales users.</p>
             <p className="text-sm font-bold text-[#18213D]">{formatBDT(kpis.targetAchieved)} <span className="text-[#667085] font-normal">/ {formatBDT(kpis.targetTotal)}</span></p>
             <div className="w-full bg-[#E9ECF6] rounded-full h-3.5 overflow-hidden"><div className="bg-[#6558DC] h-full rounded-full transition-all" style={{ width: `${Math.min(targetPercent, 100)}%` }} /></div>
             <p className="text-xs text-[#667085]">{data.targetPercent === null ? 'No target set' : `${data.targetPercent}% of target achieved`}</p>
@@ -307,7 +318,7 @@ export const DashboardPage: React.FC = () => {
           </table></div>
         </Card>
 
-        <Card className="lg:col-span-5 flex flex-col justify-between" noPadding>
+        <Card className="lg:col-span-5 flex flex-col" noPadding>
           <div className="px-4 py-3.5 border-b border-[#DCE1EE] flex items-center justify-between">
             <h2 className="text-sm font-bold text-[#18213D]">
               Today's Tasks ({data.todayTasks.length})
@@ -331,7 +342,7 @@ export const DashboardPage: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={t.status === 'completed'}
-                    onChange={() => toggleTaskComplete(t.id)}
+                    onChange={async () => await toggleTaskComplete(t.id)}
                     className="rounded text-[#6558DC] focus:ring-[#6558DC] cursor-pointer"
                   />
                   <span
@@ -409,7 +420,7 @@ export const DashboardPage: React.FC = () => {
           <div className="px-4 py-2.5 border-t border-[#DCE1EE] flex justify-between gap-2 text-[11px] text-[#667085]"><span>Showing {data.newLeads ? 1 : 0}–{data.recentLeads.length} of {data.newLeads} leads in this period</span><button onClick={() => navigate('/leads')} className="text-[#6558DC] font-semibold">View all leads →</button></div>
         </Card>
 
-        <Card className="lg:col-span-5 flex flex-col justify-between" noPadding>
+        <Card className="lg:col-span-5 flex flex-col" noPadding>
           <div className="px-4 py-3 border-b border-[#DCE1EE] flex items-center justify-between">
             <h2 className="text-sm font-bold text-[#18213D]">Recent Activities</h2>
             <button
