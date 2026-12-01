@@ -2,6 +2,8 @@ Live Demo: https://sels-crm.vercel.app/
 
 # SalesDesk CRM — Full-Stack Enterprise B2B CRM (Dhaka, Bangladesh)
 
+For the V2 review branch, use the isolated commands in the [review handoff](docs/v2/REVIEW_HANDOFF.md). The setup below describes the earlier checkout.
+
 SalesDesk CRM is a single-company B2B sales and customer relationship management platform built for a Dhaka-based software and IT services organization (~25 users across 3 sales teams).
 
 - **Frontend**: React 18, TypeScript, Vite, Tailwind CSS (locked Antigravity UI design)

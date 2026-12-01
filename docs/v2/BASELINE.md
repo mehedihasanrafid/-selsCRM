@@ -7,3 +7,5 @@ The existing React routes cover landing, login, dashboard, My Day, leads/contact
 `npm test` passed six test files. `npm run build` passed with installed Vite 6.4.6 (lockfile 5.4.21), one eager JS chunk 653.92 kB / 167.37 kB gzip and CSS 44.85 / 8.69 kB. Backend `npm run typecheck` and `npm run build` passed. Build emits `dist/server.js` and `dist/worker.js`. Package and Docker entrypoints reference `dist/src`. No baseline DB tests ran against the developer environment.
 
 Tracked `server/.env`, 53 upload artifacts and one failed-row CSV. Private file contents excluded from inspection. The export path compared role/team snapshots even though record ownership can change independently. Task and meeting lists checked assignee/owner without a current parent test. The seed truncates tables and writes a tracked JSON file. See the existing November inspection under `docs/` for historical evidence.
+
+The source of truth for the comparison is the verified base commit. Route-level baseline visuals use the original fictional demo. Performance observations taken during V2 are documented separately. [Test and performance report](TEST_AND_PERFORMANCE_REPORT.md)

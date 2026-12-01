@@ -1,5 +1,7 @@
 # SalesDesk CRM — Local System, Environment & Architecture Reference
 
+For the V2 review branch, use the isolated commands in the [review handoff](docs/v2/REVIEW_HANDOFF.md). The setup below describes the earlier checkout.
+
 This document contains complete setup instructions, passwords, database configurations, environment variables, system architecture, and directory structure for **SalesDesk CRM**.
 
 ---
