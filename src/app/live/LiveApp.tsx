@@ -124,12 +124,20 @@ const navigation: NavItem[] = [
 ];
 
 function Login({ accept }: { accept: (session: Session) => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [visible, show] = useState(false);
   const [pending, busy] = useState(false);
   const [error, fail] = useState('');
+  const previewEmail = import.meta.env.DEV
+    ? String(import.meta.env.VITE_PREVIEW_EMAIL || '').trim()
+    : '';
+  const previewPassword = import.meta.env.DEV
+    ? String(import.meta.env.VITE_PREVIEW_PASSWORD || '')
+    : '';
+  const canFillPreview = Boolean(previewEmail && previewPassword);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
     busy(true);
     fail('');
     try {
@@ -137,7 +145,7 @@ function Login({ accept }: { accept: (session: Session) => void }) {
         (
           await apiRequest<Session>('/auth/login', {
             method: 'POST',
-            body: Object.fromEntries(fields),
+            body: { email, password },
           })
         ).data,
       );
@@ -162,6 +170,8 @@ function Login({ accept }: { accept: (session: Session) => void }) {
             required
             autoComplete="username"
             autoFocus
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
           />
         </label>
         <label>
@@ -171,6 +181,8 @@ function Login({ accept }: { accept: (session: Session) => void }) {
             type={visible ? 'text' : 'password'}
             autoComplete="current-password"
             required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
           />
         </label>
         <label className="check">
@@ -189,6 +201,19 @@ function Login({ accept }: { accept: (session: Session) => void }) {
         <button className="primary" disabled={pending}>
           {pending ? 'Signing in…' : 'Sign in'}
         </button>
+        {canFillPreview && (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              setEmail(previewEmail);
+              setPassword(previewPassword);
+              fail('');
+            }}
+          >
+            Fill local preview login
+          </button>
+        )}
       </form>
     </main>
   );
