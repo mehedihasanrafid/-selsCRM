@@ -1,6 +1,14 @@
 import { FormEvent, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarDays, List, Plus } from 'lucide-react';
+import {
+  Building2,
+  CalendarDays,
+  Clock,
+  List,
+  MapPin,
+  Plus,
+  Users,
+} from 'lucide-react';
 import { Meeting } from '../../../types';
 import {
   dhakaDateKey,
@@ -16,13 +24,29 @@ import {
   useResource,
 } from '../../../app/live/resource';
 import { WeeklyCalendarGrid } from '../components/WeeklyCalendarGrid';
-import { Modal } from '../../../shared/ui/Modal';
+import { Badge, Button, Modal, TextInput } from '../../../shared/ui';
 
-function addOneHour(time24: string) {
+function addMinutes(time24: string, mins: number) {
   const [hStr, mStr] = time24.split(':');
-  const nextH = Math.min(23, (Number(hStr) || 9) + 1);
-  return `${String(nextH).padStart(2, '0')}:${mStr || '00'}`;
+  const total = Math.min(23 * 60 + 55, (Number(hStr) || 9) * 60 + (Number(mStr) || 0) + mins);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
+
+const LOCATION_PRESETS = [
+  'Google Meet',
+  'Zoom Call',
+  'Client Office, Gulshan 2',
+  'SalesDesk HQ, Banani',
+];
+
+const DURATION_PRESETS = [
+  { label: '30m', minutes: 30 },
+  { label: '45m', minutes: 45 },
+  { label: '1 hr', minutes: 60 },
+  { label: '1.5 hr', minutes: 90 },
+];
 
 export default function LiveMeetings() {
   const [params, set] = useSearchParams();
@@ -37,12 +61,22 @@ export default function LiveMeetings() {
   const [view, setView] = useState<'calendar' | 'agenda'>('calendar');
   const [revision, refresh] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
+
+  // Schedule meeting form state
+  const [title, setTitle] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [attendeeName, setAttendeeName] = useState('');
+  const [location, setLocation] = useState('Google Meet');
   const [slotDate, setSlotDate] = useState(today);
   const [slotStart, setSlotStart] = useState('10:00');
   const [slotEnd, setSlotEnd] = useState('11:00');
+
+  // Outcome modal state
   const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null);
+  const [outcomeText, setOutcomeText] = useState('');
+
   const [notice, setNotice] = useState('');
-  const [error, fail] = useState('');
+  const [modalError, setModalError] = useState('');
   const [busy, saving] = useState(false);
 
   const { result, error: loadError } = useResource<Meeting[]>(
@@ -55,35 +89,72 @@ export default function LiveMeetings() {
 
   function openNewMeeting(dateVal?: string, timeSlot?: string) {
     const start24 = timeSlot ? clockTime(timeSlot) : '10:00';
+    setTitle('');
+    setCompanyName('');
+    setAttendeeName('');
+    setLocation('Google Meet');
     setSlotDate(
       dateVal ||
         (week <= today && today <= shiftDate(week, 6) ? today : week),
     );
     setSlotStart(start24);
-    setSlotEnd(addOneHour(start24));
-    fail('');
+    setSlotEnd(addMinutes(start24, 60));
+    setModalError('');
     setCreateOpen(true);
   }
 
-  async function submit(e: FormEvent<HTMLFormElement>, record?: string) {
+  async function handleCreateMeeting(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (slotEnd <= slotStart) {
+      setModalError('End time must be after start time.');
+      return;
+    }
     saving(true);
-    fail('');
+    setModalError('');
+    setNotice('');
+    try {
+      await apiRequest('/meetings', {
+        method: 'POST',
+        body: {
+          title: title.trim(),
+          companyName: companyName.trim(),
+          attendeeName: attendeeName.trim(),
+          location: location.trim(),
+          date: slotDate,
+          startTime: slotStart,
+          endTime: slotEnd,
+        },
+      });
+      setCreateOpen(false);
+      setNotice(`Scheduled "${title.trim()}" on ${slotDate} (${slotStart} – ${slotEnd}).`);
+      refresh((n) => n + 1);
+    } catch (err) {
+      setModalError(errorMessage(err));
+    } finally {
+      saving(false);
+    }
+  }
+
+  async function handleLogOutcome(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selectedMeeting) return;
+    saving(true);
+    setModalError('');
     setNotice('');
     try {
       await apiRequest(
-        record ? '/meetings/' + encodeURIComponent(record) + '/outcome' : '/meetings',
+        '/meetings/' + encodeURIComponent(selectedMeeting.id) + '/outcome',
         {
           method: 'POST',
-          body: Object.fromEntries(new FormData(e.currentTarget)),
+          body: { outcome: outcomeText.trim() },
         },
       );
-      setCreateOpen(false);
       setSelectedMeeting(null);
-      setNotice(record ? 'Saved meeting outcome.' : 'Scheduled meeting.');
+      setOutcomeText('');
+      setNotice('Saved meeting outcome.');
       refresh((n) => n + 1);
     } catch (err) {
-      fail(errorMessage(err));
+      setModalError(errorMessage(err));
     } finally {
       saving(false);
     }
@@ -136,11 +207,6 @@ export default function LiveMeetings() {
           {notice}
         </p>
       )}
-      {error && (
-        <p role="alert" className="problem">
-          {error}
-        </p>
-      )}
 
       {!result ? (
         <section className="panel">
@@ -155,7 +221,8 @@ export default function LiveMeetings() {
           }
           onBookSlot={(dateVal, slotTime) => openNewMeeting(dateVal, slotTime)}
           onSelectMeetingForOutcome={(mtg) => {
-            fail('');
+            setModalError('');
+            setOutcomeText(mtg.outcome || '');
             setSelectedMeeting(mtg);
           }}
         />
@@ -209,7 +276,8 @@ export default function LiveMeetings() {
                     <button
                       type="button"
                       onClick={() => {
-                        fail('');
+                        setModalError('');
+                        setOutcomeText('');
                         setSelectedMeeting(m);
                       }}
                     >
@@ -225,132 +293,264 @@ export default function LiveMeetings() {
         </section>
       )}
 
-      {/* Schedule Meeting Modal */}
+      {/* Polished Schedule Meeting Modal */}
       <Modal
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Schedule meeting"
-        description="Persists to MySQL in Asia/Dhaka business time."
+        title="Schedule Client Meeting"
+        description="Book a client call, site visit, or product demo in Bangladesh Standard Time (Asia/Dhaka)."
+        maxWidth="lg"
       >
-        <form onSubmit={(e) => submit(e)} style={{ display: 'grid', gap: 12 }}>
-          <div className="form-grid">
-            <label>
-              Meeting title *
-              <input name="title" required placeholder="e.g. ERP Demo Session" />
-            </label>
-            <label>
-              Company *
-              <input name="companyName" required placeholder="Customer company" />
-            </label>
-            <label>
-              Attendee *
-              <input name="attendeeName" required placeholder="Contact name" />
-            </label>
-            <label>
-              Location *
-              <input
-                name="location"
-                required
-                defaultValue="Client Office, Dhaka / Google Meet"
-              />
-            </label>
-          </div>
-          <div className="form-grid">
-            <label>
-              Date *
-              <input
-                type="date"
+        <form onSubmit={handleCreateMeeting} className="space-y-4">
+          <TextInput
+            label="Meeting Title *"
+            name="title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. ERP Product Demo & Commercial Scoping"
+            required
+            autoFocus
+          />
+
+          {/* Date, Time & Quick Duration Block */}
+          <div className="p-3.5 rounded-[6px] bg-[#F6F7FC] dark:bg-slate-800/60 border border-[#DCE1EE] dark:border-slate-700 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#18213D] dark:text-slate-100">
+                <Clock className="w-3.5 h-3.5 text-[#6558DC]" />
+                Date &amp; Time (Asia/Dhaka)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-[#667085] dark:text-slate-300">
+                  Duration:
+                </span>
+                {DURATION_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() =>
+                      setSlotEnd(addMinutes(slotStart, preset.minutes))
+                    }
+                    className="px-2 py-0.5 text-[11px] font-semibold rounded border border-[#DCE1EE] dark:border-slate-600 bg-white dark:bg-slate-800 text-[#18213D] dark:text-slate-200 hover:border-[#6558DC] hover:text-[#6558DC] transition-colors cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <TextInput
+                label="Date *"
                 name="date"
-                defaultValue={slotDate}
-                key={slotDate}
+                type="date"
+                value={slotDate}
+                onChange={(e) => setSlotDate(e.target.value)}
                 required
               />
-            </label>
-            <label>
-              Start (Dhaka) *
-              <input
-                type="time"
+              <TextInput
+                label="Start Time *"
                 name="startTime"
-                defaultValue={slotStart}
-                key={slotStart}
-                required
-              />
-            </label>
-            <label>
-              End (Dhaka) *
-              <input
                 type="time"
-                name="endTime"
-                defaultValue={slotEnd}
-                key={slotEnd}
+                value={slotStart}
+                onChange={(e) => {
+                  const nextStart = e.target.value;
+                  setSlotStart(nextStart);
+                  if (slotEnd <= nextStart) {
+                    setSlotEnd(addMinutes(nextStart, 60));
+                  }
+                }}
                 required
               />
-            </label>
+              <TextInput
+                label="End Time *"
+                name="endTime"
+                type="time"
+                value={slotEnd}
+                onChange={(e) => setSlotEnd(e.target.value)}
+                required
+              />
+            </div>
           </div>
-          <div className="actions" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" onClick={() => setCreateOpen(false)}>
+
+          {/* Client & Attendee */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <TextInput
+              label="Company *"
+              name="companyName"
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+              placeholder="e.g. Apex Textile Mills Ltd."
+              required
+            />
+            <TextInput
+              label="Client Attendee *"
+              name="attendeeName"
+              value={attendeeName}
+              onChange={(e) => setAttendeeName(e.target.value)}
+              placeholder="e.g. Tanvir Hasan"
+              required
+            />
+          </div>
+
+          {/* Location + Quick Presets */}
+          <div className="space-y-2">
+            <TextInput
+              label="Location or Meeting Link *"
+              name="location"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Google Meet URL or office address"
+              required
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] text-[#667085] dark:text-slate-300">
+                <MapPin className="w-3 h-3" /> Quick fill:
+              </span>
+              {LOCATION_PRESETS.map((loc) => (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() => setLocation(loc)}
+                  className={`px-2 py-0.5 text-[11px] font-medium rounded border transition-colors cursor-pointer ${
+                    location === loc
+                      ? 'bg-[#EEF2FF] border-[#6558DC] text-[#5141BA] dark:bg-indigo-950/60 dark:text-indigo-200'
+                      : 'bg-white dark:bg-slate-800 border-[#DCE1EE] dark:border-slate-600 text-[#667085] dark:text-slate-300 hover:border-[#6558DC]'
+                  }`}
+                >
+                  {loc}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {modalError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[5px] bg-[#FEF2F2] dark:bg-red-950/50 border border-[#FECACA] dark:border-red-800 text-xs font-medium text-[#B91C1C] dark:text-red-200"
+            >
+              {modalError}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-[#DCE1EE] dark:border-slate-700">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCreateOpen(false)}
+              disabled={busy}
+            >
               Cancel
-            </button>
-            <button type="submit" className="primary" disabled={busy}>
-              {busy ? 'Saving…' : 'Save meeting'}
-            </button>
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={busy}
+              icon={<CalendarDays className="w-4 h-4" />}
+            >
+              {busy ? 'Scheduling…' : 'Schedule Meeting'}
+            </Button>
           </div>
         </form>
       </Modal>
 
-      {/* Meeting Detail / Log Outcome Modal */}
+      {/* Polished Meeting Detail / Log Outcome Modal */}
       <Modal
         isOpen={Boolean(selectedMeeting)}
         onClose={() => setSelectedMeeting(null)}
-        title={selectedMeeting?.title || 'Meeting details'}
+        title={selectedMeeting?.title || 'Meeting Details'}
         description={
           selectedMeeting
-            ? `${selectedMeeting.date} · ${selectedMeeting.startTime} – ${selectedMeeting.endTime} · ${selectedMeeting.companyName}`
+            ? `${selectedMeeting.date} · ${selectedMeeting.startTime} – ${selectedMeeting.endTime} (Asia/Dhaka)`
             : ''
         }
+        maxWidth="md"
       >
         {selectedMeeting && (
-          <div style={{ display: 'grid', gap: 12 }}>
-            <dl>
-              <div>
-                <dt>Attendee</dt>
-                <dd>{selectedMeeting.attendeeName}</dd>
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-[6px] bg-[#F6F7FC] dark:bg-slate-800/60 border border-[#DCE1EE] dark:border-slate-700 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#18213D] dark:text-slate-100">
+                  <Building2 className="w-3.5 h-3.5 text-[#6558DC]" />
+                  {selectedMeeting.companyName}
+                </span>
+                <Badge
+                  variant={
+                    selectedMeeting.status === 'completed' ? 'success' : 'info'
+                  }
+                  size="sm"
+                >
+                  {selectedMeeting.status}
+                </Badge>
               </div>
-              <div>
-                <dt>Location</dt>
-                <dd>{selectedMeeting.location}</dd>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[#667085] dark:text-slate-300">
+                <span className="inline-flex items-center gap-1">
+                  <Users className="w-3.5 h-3.5" />
+                  {selectedMeeting.attendeeName}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5" />
+                  {selectedMeeting.location}
+                </span>
               </div>
-              <div>
-                <dt>Status</dt>
-                <dd>{selectedMeeting.status}</dd>
-              </div>
-            </dl>
+            </div>
+
             {selectedMeeting.outcome ? (
-              <p className="notice">Outcome: {selectedMeeting.outcome}</p>
-            ) : (
-              <form
-                onSubmit={(e) => submit(e, selectedMeeting.id)}
-                style={{ display: 'grid', gap: 12 }}
-              >
-                <label>
-                  Meeting outcome *
-                  <textarea
-                    name="outcome"
-                    rows={3}
-                    required
-                    placeholder="Record key takeaways and next steps…"
-                  />
-                </label>
-                <div className="actions" style={{ justifyContent: 'flex-end' }}>
-                  <button
+              <div className="space-y-3">
+                <div className="p-3 rounded-[5px] bg-[#ECFDF3] dark:bg-emerald-950/40 border border-[#BBF7D0] dark:border-emerald-800 text-xs text-[#15803D] dark:text-emerald-200">
+                  <div className="font-bold mb-1">Recorded Outcome</div>
+                  <div>{selectedMeeting.outcome}</div>
+                </div>
+                <div className="flex justify-end">
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={() => setSelectedMeeting(null)}
                   >
+                    Close
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleLogOutcome} className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="meeting-outcome-notes"
+                    className="block text-xs font-semibold text-[#18213D] dark:text-slate-100 mb-1.5"
+                  >
+                    Meeting Outcome &amp; Next Steps *
+                  </label>
+                  <textarea
+                    id="meeting-outcome-notes"
+                    rows={4}
+                    required
+                    value={outcomeText}
+                    onChange={(e) => setOutcomeText(e.target.value)}
+                    placeholder="Record client decisions, objections, and agreed next action items…"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-[#DCE1EE] dark:border-slate-700 rounded-[5px] text-[#18213D] dark:text-slate-100 focus:outline-none focus:border-[#6558DC] focus:ring-1 focus:ring-[#6558DC]"
+                  />
+                </div>
+
+                {modalError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-[5px] bg-[#FEF2F2] dark:bg-red-950/50 border border-[#FECACA] dark:border-red-800 text-xs font-medium text-[#B91C1C] dark:text-red-200"
+                  >
+                    {modalError}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#DCE1EE] dark:border-slate-700">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSelectedMeeting(null)}
+                    disabled={busy}
+                  >
                     Cancel
-                  </button>
-                  <button type="submit" className="primary" disabled={busy}>
-                    {busy ? 'Saving…' : 'Save outcome'}
-                  </button>
+                  </Button>
+                  <Button type="submit" variant="primary" disabled={busy}>
+                    {busy ? 'Saving…' : 'Save Outcome'}
+                  </Button>
                 </div>
               </form>
             )}

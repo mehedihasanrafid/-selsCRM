@@ -463,7 +463,7 @@ export default function LiveUsersTeams({ user }: { user: User }) {
         title="Add CRM user"
         description="Creates an active user with hashed password and initial monthly target."
       >
-        <form onSubmit={handleCreateUser} style={{ display: 'grid', gap: 12 }}>
+        <form onSubmit={handleCreateUser} className="live-modal">
           <div className="form-grid">
             <label>
               Full name *
@@ -539,7 +539,7 @@ export default function LiveUsersTeams({ user }: { user: User }) {
         description="Updates role, team assignment, and monthly sales target."
       >
         {editUser && (
-          <form onSubmit={handleEditUser} style={{ display: 'grid', gap: 12 }}>
+          <form onSubmit={handleEditUser} className="live-modal">
             <label>
               Full name *
               <input name="name" required defaultValue={editUser.name} />
@@ -608,7 +608,7 @@ export default function LiveUsersTeams({ user }: { user: User }) {
         {deactivateUser && (
           <form
             onSubmit={handleDeactivateUser}
-            style={{ display: 'grid', gap: 12 }}
+            className="live-modal"
           >
             <p>
               Select an active user to take over open records from{' '}
@@ -645,7 +645,7 @@ export default function LiveUsersTeams({ user }: { user: User }) {
         onClose={() => setCreateTeamOpen(false)}
         title="Create sales team"
       >
-        <form onSubmit={handleCreateTeam} style={{ display: 'grid', gap: 12 }}>
+        <form onSubmit={handleCreateTeam} className="live-modal">
           <label>
             Team name *
             <input name="name" required placeholder="e.g. Dhaka Enterprise" />
@@ -681,7 +681,7 @@ export default function LiveUsersTeams({ user }: { user: User }) {
         title="Set monthly sales target"
       >
         {editTarget && (
-          <form onSubmit={handleSaveTarget} style={{ display: 'grid', gap: 12 }}>
+          <form onSubmit={handleSaveTarget} className="live-modal">
             <p>
               Monthly target for <strong>{editTarget.userName}</strong> ({month}
               )

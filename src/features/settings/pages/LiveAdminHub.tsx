@@ -331,7 +331,7 @@ export function LiveTrash({ user }: { user: User }) {
         title="Permanently purge record"
         description="This action permanently deletes the record and cannot be undone."
       >
-        <div style={{ display: 'grid', gap: 12 }}>
+        <div className="live-modal">
           <p>
             Permanently purge <strong>{purgeItem?.title}</strong>?
           </p>
@@ -493,7 +493,7 @@ export function LiveAutomations({ user }: { user: User }) {
         title="Create automation rule"
         description="Define a structured WHEN / IF / THEN workflow rule."
       >
-        <form onSubmit={createRule} style={{ display: 'grid', gap: 12 }}>
+        <form onSubmit={createRule} className="live-modal">
           <div className="form-grid">
             <label>
               Rule name *

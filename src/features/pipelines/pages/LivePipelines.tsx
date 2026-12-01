@@ -374,7 +374,7 @@ export default function LivePipelines({ user }: { user: User }) {
         title="Create sales pipeline"
         description="Initializes a new pipeline with standard open, won, and lost stages."
       >
-        <form onSubmit={createPipeline} style={{ display: 'grid', gap: 12 }}>
+        <form onSubmit={createPipeline} className="live-modal">
           <label>
             Pipeline name *
             <input

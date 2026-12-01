@@ -72,7 +72,7 @@ export const Modal: React.FC<{
           type="button"
           onClick={onClose}
           aria-label={'Close ' + title}
-          className="p-2"
+          className="p-1.5 rounded-[5px] text-[#667085] hover:text-[#18213D] hover:bg-[#F0F2FA] dark:hover:bg-slate-700 transition-colors cursor-pointer"
         >
           <X size={18} />
         </button>

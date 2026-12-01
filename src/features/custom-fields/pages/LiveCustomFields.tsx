@@ -198,7 +198,7 @@ export default function LiveCustomFields({ user }: { user: User }) {
         title="Add custom field"
         description="Adds a schema-validated field to leads, contacts, companies, or deals."
       >
-        <form onSubmit={createField} style={{ display: 'grid', gap: 12 }}>
+        <form onSubmit={createField} className="live-modal">
           <div className="form-grid">
             <label>
               Module *

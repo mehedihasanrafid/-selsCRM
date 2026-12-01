@@ -492,6 +492,92 @@
 }
 .crm-dialog::backdrop {
   background: rgb(12 22 42 / 0.52);
+  backdrop-filter: blur(2px);
+}
+.live-modal {
+  display: grid;
+  gap: 14px;
+  font-size: 14px;
+  color: var(--color-text);
+}
+.live-modal .form-grid,
+.live-modal dl {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+.live-modal dt {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.live-modal dd {
+  margin: 2px 0 0;
+  font-weight: 500;
+}
+.live-modal label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.live-modal label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.live-modal input:not([type='checkbox']):not([type='radio']),
+.live-modal select,
+.live-modal textarea {
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  padding: 8px 12px;
+  min-height: 38px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 400;
+}
+.live-modal textarea {
+  min-height: 84px;
+}
+.live-modal .actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+.live-modal button {
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  padding: 8px 14px;
+  min-height: 38px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.live-modal button.primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: white;
+}
+.live-modal button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.live-modal .problem {
+  color: var(--color-danger);
+  font-size: 13px;
+  margin: 0;
+}
+.dark .live-modal .problem {
+  color: #ffadb8;
 }
 .live.palette {
   min-height: 0;

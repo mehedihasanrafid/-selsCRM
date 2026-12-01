@@ -532,7 +532,7 @@ function DealsWorkspace({ user }: { user: User }) {
         description="Creates a persisted deal in the selected pipeline stage."
       >
         {activePipeline && (
-          <form onSubmit={createDeal} className="editor" style={{ display: 'grid', gap: 12 }}>
+          <form onSubmit={createDeal} className="live-modal">
             <label>
               Deal title *
               <input name="title" required placeholder="e.g. ERP Rollout Phase 2" />
@@ -588,7 +588,7 @@ function DealsWorkspace({ user }: { user: User }) {
         title="Confirm deal won"
         description="Enter the final booked amount in BDT to close this deal."
       >
-        <form onSubmit={confirmWon} style={{ display: 'grid', gap: 12 }}>
+        <form onSubmit={confirmWon} className="live-modal">
           <p>
             Closing <strong>{dealToClose?.title}</strong> as Won.
           </p>
@@ -634,7 +634,7 @@ function DealsWorkspace({ user }: { user: User }) {
         title="Reopen closed deal"
         description="Reopening preserves prior close history in the audit log."
       >
-        <form onSubmit={confirmReopen} style={{ display: 'grid', gap: 12 }}>
+        <form onSubmit={confirmReopen} className="live-modal">
           <p>
             Move <strong>{reopenTarget?.deal.title}</strong> to{' '}
             <strong>{reopenTarget?.stageName}</strong>?
@@ -1068,7 +1068,7 @@ function DealDetail({ user }: { user: User }) {
         title="Edit opportunity"
         description="Protected by optimistic concurrency version checks."
       >
-        <form onSubmit={saveEdit} style={{ display: 'grid', gap: 12 }}>
+        <form onSubmit={saveEdit} className="live-modal">
           <label>
             Title *
             <input name="title" required defaultValue={deal.title} />
