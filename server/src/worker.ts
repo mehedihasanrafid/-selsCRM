@@ -9,6 +9,8 @@ import {
 let running = true;
 let pollTimer: NodeJS.Timeout | null = null;
 let staleScanCounter = 0;
+let currentTick: Promise<void> | undefined;
+function startTick() { currentTick = workerTick(); }
 
 async function workerTick() {
   if (!running) return;
@@ -19,10 +21,10 @@ async function workerTick() {
       await runStaleLeadAutomationScan();
     }
   } catch (err) {
-    logger.error({ err }, 'Worker tick error');
+    logger.error({ errorType: err instanceof Error ? err.name : 'unknown' }, 'Worker tick error');
   } finally {
     if (running) {
-      pollTimer = setTimeout(workerTick, 2000);
+      pollTimer = setTimeout(startTick, 2000);
     }
   }
 }
@@ -31,6 +33,7 @@ async function shutdown(signal: string) {
   logger.info({ signal }, 'Shutting down SalesDesk CRM background worker gracefully...');
   running = false;
   if (pollTimer) clearTimeout(pollTimer);
+  await currentTick;
   await closePool();
   process.exit(0);
 }
@@ -43,5 +46,5 @@ if (require.main === module) {
     { environment: env.NODE_ENV },
     'SalesDesk CRM background worker started'
   );
-  workerTick();
+  startTick();
 }

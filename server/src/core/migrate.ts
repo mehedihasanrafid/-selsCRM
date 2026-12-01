@@ -61,7 +61,7 @@ if (typeof require !== "undefined" && require.main === module) {
       process.exit(0);
     })
     .catch((err) => {
-      console.error('Migration failed:', err);
+      console.error('Migration failed:', err?.code || err?.name || 'unknown error');
       process.exit(1);
     });
 }

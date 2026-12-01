@@ -1,3 +1,4 @@
+import { buildWorkScopeSql, buildParentScopeSql } from '../../policies/scopePolicy';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
@@ -16,7 +17,6 @@ import {
   assertCanAccessOwner,
   assertCanAssignOwner,
   buildActorContext,
-  buildOwnerScopeSql,
   canAccessOwner,
 } from '../../policies/scopePolicy';
 import {
@@ -48,7 +48,8 @@ export async function resolveAndAuthorizeRelatedRecord(
   contactId: string | null;
   companyId: string | null;
 } | null> {
-  if (!related || !related.type || !related.id) return null;
+  if (!related || (!related.type && !related.id)) return null;
+  if (!related.type || !related.id) throw AppError.validation('Choose a valid linked record.');
   const type = related.type as 'lead' | 'deal' | 'contact' | 'company';
   const id = String(related.id).trim();
 
@@ -88,6 +89,16 @@ export async function resolveAndAuthorizeRelatedRecord(
     contactId: type === 'contact' ? row.id : null,
     companyId: type === 'company' ? row.id : null,
   };
+}
+
+async function assertWorkAssignee(executor: DbExecutor, actor: ActorContext, id: string, parentOwner?: string) {
+  assertCanAssignOwner(actor, id);
+  if (!parentOwner || id === actor.user.id) return;
+  const user = await queryOne<any>(executor,
+    `SELECT id, name, email, avatar, role, team_id AS teamId, status, version FROM users WHERE id = ? AND status = 'active'`, [id]);
+  if (!user) throw AppError.validation('Choose an active assignee.');
+  const assignee = await buildActorContext(executor, user, '', '', actor.requestId);
+  assertCanAccessOwner(assignee, parentOwner, 'Linked record is unavailable to the assignee.');
 }
 
 export function mapActivityRowToDto(row: any) {
@@ -196,26 +207,9 @@ dailyWorkRouter.get('/activities', requireAuth, async (req, res, next) => {
       await resolveAndAuthorizeRelatedRecord(pool, actor, { type: entityType, id: entityId });
     }
 
-    // Enforce related-record permission via JOINs on leads, deals, contacts, companies
-    const lScope = buildOwnerScopeSql(actor, 'l.owner_id');
-    const dScope = buildOwnerScopeSql(actor, 'd.owner_id');
-    const cScope = buildOwnerScopeSql(actor, 'c.owner_id');
-    const compScope = buildOwnerScopeSql(actor, 'comp.owner_id');
-
-    const whereClauses: string[] = [
-      `(
-        (a.lead_id IS NOT NULL AND l.deleted_at IS NULL AND ${lScope.sql})
-        OR (a.deal_id IS NOT NULL AND d.deleted_at IS NULL AND ${dScope.sql})
-        OR (a.contact_id IS NOT NULL AND c.deleted_at IS NULL AND ${cScope.sql})
-        OR (a.company_id IS NOT NULL AND comp.deleted_at IS NULL AND ${compScope.sql})
-      )`,
-    ];
-    const params: any[] = [
-      ...lScope.params,
-      ...dScope.params,
-      ...cScope.params,
-      ...compScope.params,
-    ];
+    const parent = buildParentScopeSql(actor, 'a');
+    const whereClauses = [parent.sql];
+    const params = [...parent.params];
 
     if (type && type !== 'All') {
       whereClauses.push('a.type = ?');
@@ -336,7 +330,7 @@ dailyWorkRouter.post('/activities', requireAuth, async (req, res, next) => {
     const body = req.body || {};
 
     const type = body.type;
-    if (!['call', 'meeting', 'email', 'note', 'stage_change', 'lead_created'].includes(type)) {
+    if (!['call', 'meeting', 'email', 'note'].includes(type)) {
       throw AppError.validation('Choose a valid activity type.', { type: 'Invalid activity type.' });
     }
 
@@ -398,10 +392,10 @@ dailyWorkRouter.post('/activities', requireAuth, async (req, res, next) => {
       if (related.leadId) {
         await executeSql(
           conn,
-          `UPDATE leads SET last_contacted_at = NOW(3), last_activity_at = NOW(3) WHERE id = ?`,
-          [related.leadId]
+          `UPDATE leads SET last_contacted_at = IF(?, NOW(3), last_contacted_at), last_activity_at = NOW(3) WHERE id = ?`,
+          [type !== 'note', related.leadId]
         );
-      } else if (related.contactId) {
+      } else if (related.contactId && type !== 'note') {
         await executeSql(
           conn,
           `UPDATE contacts SET last_contacted_at = NOW(3) WHERE id = ?`,
@@ -462,7 +456,7 @@ dailyWorkRouter.get('/tasks', requireAuth, async (req, res, next) => {
     const entityType = typeof req.query.entityType === 'string' ? req.query.entityType : '';
     const entityId = typeof req.query.entityId === 'string' ? req.query.entityId : '';
 
-    const scope = buildOwnerScopeSql(actor, 't.assignee_id');
+    const scope = buildWorkScopeSql(actor, 't');
     const whereClauses: string[] = [scope.sql];
     const params: any[] = [...scope.params];
 
@@ -536,43 +530,8 @@ dailyWorkRouter.post('/tasks', requireAuth, async (req, res, next) => {
     assertCanAssignOwner(actor, assigneeId);
 
     const created = await withTransaction(async (conn) => {
-      const assignee = await queryOne<any>(
-        conn,
-        `SELECT id, name, email, role, team_id, status FROM users WHERE id = ? AND status = 'active' LIMIT 1`,
-        [assigneeId]
-      );
-      if (!assignee) {
-        throw AppError.validation('Selected assignee is not an active user.', {
-          assigneeId: 'Choose an active assignee.',
-        });
-      }
-
       const related = await resolveAndAuthorizeRelatedRecord(conn, actor, body.relatedRecord);
-      if (related && assignee.id !== actor.user.id) {
-        // Also verify that the assignee is allowed to access the linked record!
-        const assigneeCtx = await buildActorContext(
-          conn,
-          {
-            id: assignee.id,
-            name: assignee.name,
-            email: assignee.email,
-            avatar: '',
-            role: assignee.role,
-            teamId: assignee.team_id,
-            teamName: '',
-            status: 'active',
-            version: 1,
-          },
-          'task-assign-check',
-          'csrf',
-          req.requestId
-        );
-        if (!canAccessOwner(assigneeCtx, related.ownerId)) {
-          throw AppError.forbidden(
-            'Cannot assign a task linked to a record outside the assignee’s permission scope.'
-          );
-        }
-      }
+      await assertWorkAssignee(conn, actor, assigneeId, related?.ownerId);
 
       const taskId = `task-${crypto.randomUUID()}`;
       await executeSql(
@@ -591,7 +550,7 @@ dailyWorkRouter.post('/tasks', requireAuth, async (req, res, next) => {
           dueAt!,
           priority,
           type,
-          assignee.id,
+          assigneeId,
           related?.entityType ?? null,
           related?.entityId ?? null,
           related?.entityTitle ?? null,
@@ -614,7 +573,7 @@ dailyWorkRouter.post('/tasks', requireAuth, async (req, res, next) => {
           {
             taskId,
             scheduleVersion: 1,
-            assigneeId: assignee.id,
+            assigneeId,
             dueAt: dueAt!.toISOString(),
           },
           new Date(reminderMs)
@@ -660,6 +619,7 @@ dailyWorkRouter.patch('/tasks/:id', requireAuth, async (req, res, next) => {
       );
       if (!existing) throw AppError.notFound('Task no longer exists.');
       assertCanAccessOwner(actor, existing.assignee_id, 'Task no longer exists.');
+      const parent = await resolveAndAuthorizeRelatedRecord(conn, actor, { type: existing.entity_type, id: existing.entity_id });
 
       const nextTitle = body.title !== undefined ? String(body.title).trim() : existing.title;
       const nextDesc =
@@ -706,7 +666,7 @@ dailyWorkRouter.patch('/tasks/:id', requireAuth, async (req, res, next) => {
       }
 
       if (nextAssigneeId !== existing.assignee_id) {
-        assertCanAssignOwner(actor, nextAssigneeId);
+        await assertWorkAssignee(conn, actor, nextAssigneeId, parent?.ownerId);
       }
 
       const scheduleChanged =
@@ -795,6 +755,7 @@ dailyWorkRouter.post('/tasks/:id/toggle', requireAuth, async (req, res, next) =>
       );
       if (!existing) throw AppError.notFound('Task not found.');
       assertCanAccessOwner(actor, existing.assignee_id, 'Task not found.');
+      await resolveAndAuthorizeRelatedRecord(conn, actor, { type: existing.entity_type, id: existing.entity_id });
 
       const nextStatus = existing.status === 'completed' ? 'pending' : 'completed';
       const nextScheduleVersion = Number(existing.schedule_version) + 1;
@@ -820,6 +781,13 @@ dailyWorkRouter.post('/tasks/:id/toggle', requireAuth, async (req, res, next) =>
            WHERE task_id = ? AND status = 'pending'`,
           [taskId]
         );
+      }
+
+      if (nextStatus === 'pending' && new Date(existing.due_at).getTime() > Date.now()) {
+        const dueAt = new Date(existing.due_at);
+        await enqueueOutboxEvent(conn, 'TASK_REMINDER_SCHEDULE', {
+          taskId, scheduleVersion: nextScheduleVersion, assigneeId: existing.assignee_id, dueAt: dueAt.toISOString(),
+        }, new Date(Math.max(Date.now(), dueAt.getTime() - 1800000)));
       }
 
       const row = await queryOne<any>(
@@ -849,6 +817,7 @@ dailyWorkRouter.delete('/tasks/:id', requireAuth, async (req, res, next) => {
       );
       if (!existing) throw AppError.notFound('Task not found.');
       assertCanAccessOwner(actor, existing.assignee_id, 'Task not found.');
+      await resolveAndAuthorizeRelatedRecord(conn, actor, { type: existing.entity_type, id: existing.entity_id });
 
       await executeSql(conn, `DELETE FROM tasks WHERE id = ?`, [taskId]);
     });
@@ -867,16 +836,21 @@ dailyWorkRouter.get('/meetings', requireAuth, async (req, res, next) => {
   try {
     const actor = req.actor!;
     const pool = getPool();
-    const scope = buildOwnerScopeSql(actor, 'm.owner_id');
+    const scope = buildWorkScopeSql(actor, 'm');
 
+    const { from, to } = req.query;
+    if ((from || to) && (typeof from !== 'string' || typeof to !== 'string' ||
+        !isValidDateKey(from) || !isValidDateKey(to) || from > to)) {
+      throw AppError.validation('Choose a valid meeting date range.');
+    }
     const rows = await queryRows<any>(
       pool,
       `SELECT m.*, u.name AS owner_name
        FROM meetings m
        INNER JOIN users u ON u.id = m.owner_id
-       WHERE ${scope.sql}
+       WHERE ${scope.sql} ${from ? 'AND m.meeting_date BETWEEN ? AND ?' : ''}
        ORDER BY m.start_at ASC, m.id ASC`,
-      scope.params
+      from ? [...scope.params, from, to] : scope.params
     );
 
     return sendSuccess(res, rows.map(mapMeetingRowToDto));
@@ -922,6 +896,7 @@ dailyWorkRouter.post('/meetings', requireAuth, async (req, res, next) => {
 
     const created = await withTransaction(async (conn) => {
       const related = await resolveAndAuthorizeRelatedRecord(conn, actor, body.relatedRecord);
+      await assertWorkAssignee(conn, actor, ownerId, related?.ownerId);
       const mtgId = `mtg-${crypto.randomUUID()}`;
 
       await executeSql(
@@ -987,6 +962,7 @@ dailyWorkRouter.post('/meetings/:id/outcome', requireAuth, async (req, res, next
       );
       if (!mtg) throw AppError.notFound('Meeting not found.');
       assertCanAccessOwner(actor, mtg.owner_id, 'Meeting not found.');
+      await resolveAndAuthorizeRelatedRecord(conn, actor, { type: mtg.entity_type, id: mtg.entity_id });
 
       const isAlreadySameOutcome = mtg.status === 'completed' && mtg.outcome === outcome;
 
@@ -1065,8 +1041,8 @@ dailyWorkRouter.get('/my-day', requireAuth, async (req, res, next) => {
       });
     }
 
-    const taskScope = buildOwnerScopeSql(actor, 't.assignee_id');
-    const mtgScope = buildOwnerScopeSql(actor, 'm.owner_id');
+    const taskScope = buildWorkScopeSql(actor, 't');
+    const mtgScope = buildWorkScopeSql(actor, 'm');
 
     const dateTaskRows = await queryRows<any>(
       pool,

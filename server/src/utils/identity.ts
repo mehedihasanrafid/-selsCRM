@@ -335,6 +335,9 @@ export async function allocateOrUpdateIdentities(
       );
     }
 
+    if (!normPhone && params.canonicalPersonId) {
+      await executeSql(conn, "DELETE FROM identity_registry WHERE canonical_person_id = ? AND identity_type = 'PHONE'", [personId]);
+    }
     if (normEmail) {
       await executeSql(
         conn,

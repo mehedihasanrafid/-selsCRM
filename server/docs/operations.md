@@ -1,5 +1,7 @@
 # SalesDesk CRM — Operations, Docker, Backup/Restore & Deployment Guide
 
+For the V2 review branch, use the isolated commands in the [review handoff](../../docs/v2/REVIEW_HANDOFF.md). The setup below describes the earlier checkout.
+
 ## 1. One-Command Docker Compose Startup
 
 To start the entire stack (Frontend Web, Express API, Background Worker, MySQL 8.0 InnoDB, Redis 7, and Mailpit local SMTP catcher) on a fresh machine:

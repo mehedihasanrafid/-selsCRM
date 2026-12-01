@@ -1,3 +1,4 @@
+import { buildWorkScopeSql, buildParentScopeSql } from '../../policies/scopePolicy';
 import { Router } from 'express';
 import { getPool, queryOne, queryRows } from '../../core/database';
 import { AppError, sendSuccess } from '../../core/errors';
@@ -64,7 +65,7 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
 
     const leadScope = buildOwnerScopeSql(actor, 'l.owner_id');
     const dealScope = buildOwnerScopeSql(actor, 'd.owner_id');
-    const taskScope = buildOwnerScopeSql(actor, 't.assignee_id');
+    const taskScope = buildWorkScopeSql(actor, 't');
     const userScope = buildOwnerScopeSql(actor, 'u.id');
 
     // 1. New leads in selected period vs previous period (includes created leads regardless of later conversion, excluding soft-deleted)
@@ -89,7 +90,7 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
     // 2. Current open deals snapshot & period won deals (by actual closed_at!)
     const openDealsRow = await queryOne<any>(
       pool,
-      `SELECT COUNT(*) AS cnt, COALESCE(SUM(d.value), '0.00') AS total_val
+      `SELECT COUNT(*) AS cnt, COUNT(*) - COUNT(d.value) AS unknown_values, COALESCE(SUM(d.value), '0.00') AS total_val
        FROM deals d
        INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
        WHERE d.deleted_at IS NULL AND ps.is_won = 0 AND ps.is_lost = 0 AND ${dealScope.sql}`,
@@ -226,7 +227,7 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
     const targetTotal = decimalToPresentationNumber(targetTotalDecimal);
     const wonValueNum = decimalToPresentationNumber(wonValueDecimal);
     const targetPercent =
-      targetTotal > 0 ? Math.round((wonValueNum / targetTotal) * 100) : null;
+      (period === 'month' || period === 'lastMonth') && targetTotal > 0 ? Math.round((wonValueNum / targetTotal) * 100) : null;
 
     const teamPerfRows = await queryRows<any>(
       pool,
@@ -253,7 +254,7 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
            SELECT COUNT(*)
            FROM deals d
            INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
-           INNER JOIN users du ON du.id = COALESCE(d.closed_owner_id, d.owner_id)
+           INNER JOIN users du ON du.id = d.owner_id
            WHERE d.deleted_at IS NULL AND ps.is_won = 1 AND du.team_id = t.id
              AND d.closed_at >= ? AND d.closed_at < ?
              AND ${buildOwnerScopeSql(actor, 'd.owner_id').sql}
@@ -262,7 +263,7 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
            SELECT SUM(COALESCE(d.closed_value_bdt, d.value))
            FROM deals d
            INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
-           INNER JOIN users du ON du.id = COALESCE(d.closed_owner_id, d.owner_id)
+           INNER JOIN users du ON du.id = d.owner_id
            WHERE d.deleted_at IS NULL AND ps.is_won = 1 AND du.team_id = t.id
              AND d.closed_at >= ? AND d.closed_at < ?
              AND ${buildOwnerScopeSql(actor, 'd.owner_id').sql}
@@ -318,37 +319,10 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
       [range.startUtc, range.endExclusiveUtc, ...leadScope.params]
     );
 
-    const lActScope = buildOwnerScopeSql(actor, 'l.owner_id');
-    const dActScope = buildOwnerScopeSql(actor, 'd.owner_id');
-    const cActScope = buildOwnerScopeSql(actor, 'c.owner_id');
-    const compActScope = buildOwnerScopeSql(actor, 'comp.owner_id');
-
-    const recentActivityRows = await queryRows<any>(
-      pool,
-      `SELECT a.*
-       FROM activities a
-       LEFT JOIN leads l ON l.id = a.lead_id
-       LEFT JOIN deals d ON d.id = a.deal_id
-       LEFT JOIN contacts c ON c.id = a.contact_id
-       LEFT JOIN companies comp ON comp.id = a.company_id
-       WHERE a.timestamp >= ? AND a.timestamp < ?
-         AND (
-           (a.lead_id IS NOT NULL AND l.deleted_at IS NULL AND ${lActScope.sql})
-           OR (a.deal_id IS NOT NULL AND d.deleted_at IS NULL AND ${dActScope.sql})
-           OR (a.contact_id IS NOT NULL AND c.deleted_at IS NULL AND ${cActScope.sql})
-           OR (a.company_id IS NOT NULL AND comp.deleted_at IS NULL AND ${compActScope.sql})
-         )
-       ORDER BY a.timestamp DESC, a.id DESC
-       LIMIT 5`,
-      [
-        range.startUtc,
-        range.endExclusiveUtc,
-        ...lActScope.params,
-        ...dActScope.params,
-        ...cActScope.params,
-        ...compActScope.params,
-      ]
-    );
+    const activityScope = buildParentScopeSql(actor, 'a');
+    const recentActivityRows = await queryRows<any>(pool,
+      `SELECT a.* FROM activities a WHERE a.timestamp >= ? AND a.timestamp < ? AND ${activityScope.sql}
+       ORDER BY a.timestamp DESC, a.id DESC LIMIT 5`, [range.startUtc, range.endExclusiveUtc, ...activityScope.params]);
 
     return sendSuccess(res, {
       period,
@@ -369,6 +343,7 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
       previousLeads: prevLeadsCount,
       leadGrowth: computeGrowth(newLeadsCount, prevLeadsCount),
       openDeals: openDealsCount,
+      unknownOpenValues: Number(openDealsRow?.unknown_values || 0),
       openValue: decimalToPresentationNumber(openValueDecimal),
       openValueDecimal,
       wonCount,
@@ -382,7 +357,7 @@ dashboardReportsSearchRouter.get('/dashboard', requireAuth, async (req, res, nex
       currentMonthRevenue: wonValueNum,
       currentMonthRevenueDecimal: wonValueDecimal,
       targetPercent,
-      targetAvailable: period === 'month' || period === 'lastMonth',
+      targetAvailable: targetPercent !== null,
       pipeline: { id: activePipe?.id || 'pipe-1', name: activePipe?.name || 'Software Projects' },
       pipelineId: activePipe?.id || 'pipe-1',
       pipelineName: activePipe?.name || 'Software Projects',
@@ -464,7 +439,7 @@ dashboardReportsSearchRouter.get('/reports', requireAuth, async (req, res, next)
       pool,
       `SELECT
          COUNT(*) AS total,
-         SUM(CASE WHEN l.status = 'Converted' THEN 1 ELSE 0 END) AS converted
+         SUM(CASE WHEN l.converted_deal_id IS NOT NULL THEN 1 ELSE 0 END) AS converted
        FROM leads l
        WHERE l.deleted_at IS NULL AND ${leadScope.sql}`,
       leadScope.params
@@ -474,7 +449,7 @@ dashboardReportsSearchRouter.get('/reports', requireAuth, async (req, res, next)
     const leadConversionReport = {
       totalLeads: totLeads,
       convertedLeads: convLeads,
-      conversionRatePct: totLeads > 0 ? Math.round((convLeads / totLeads) * 1000) / 10 : 0,
+      conversionRatePct: totLeads > 0 ? Math.round((convLeads / totLeads) * 1000) / 10 : null,
     };
 
     // 3. salesByRepReport
@@ -482,8 +457,8 @@ dashboardReportsSearchRouter.get('/reports', requireAuth, async (req, res, next)
       pool,
       `SELECT
          u.id, u.name, u.role, t.name AS team_name,
-         COUNT(d.id) AS won_deals,
-         COALESCE(SUM(COALESCE(d.closed_value_bdt, d.value)), '0.00') AS won_val
+         COUNT(ps.id) AS won_deals,
+         COALESCE(SUM(CASE WHEN ps.id IS NOT NULL THEN COALESCE(d.closed_value_bdt, d.value) END), '0.00') AS won_val
        FROM users u
        INNER JOIN teams t ON t.id = u.team_id
        LEFT JOIN deals d ON d.owner_id = u.id AND d.deleted_at IS NULL
@@ -510,8 +485,8 @@ dashboardReportsSearchRouter.get('/reports', requireAuth, async (req, res, next)
       `SELECT
          t.id, t.name,
          COUNT(DISTINCT u.id) AS members_count,
-         COUNT(d.id) AS won_deals,
-         COALESCE(SUM(COALESCE(d.closed_value_bdt, d.value)), '0.00') AS won_val
+         COUNT(ps.id) AS won_deals,
+         COALESCE(SUM(CASE WHEN ps.id IS NOT NULL THEN COALESCE(d.closed_value_bdt, d.value) END), '0.00') AS won_val
        FROM teams t
        INNER JOIN users u ON u.team_id = t.id AND u.status = 'active'
        LEFT JOIN deals d ON d.owner_id = u.id AND d.deleted_at IS NULL
@@ -572,13 +547,10 @@ dashboardReportsSearchRouter.get('/reports', requireAuth, async (req, res, next)
     };
 
     // 7. activitySummaryReport
-    const actRows = await queryRows<any>(
-      pool,
-      `SELECT type, COUNT(*) AS cnt
-       FROM activities
-       GROUP BY type
-       ORDER BY cnt DESC`
-    );
+    const parent = buildParentScopeSql(actor, 'a');
+    const actRows = await queryRows<any>(pool,
+      `SELECT a.type, COUNT(*) AS cnt FROM activities a WHERE ${parent.sql} GROUP BY a.type ORDER BY cnt DESC`,
+      parent.params);
     const activitySummaryReport = {
       activities: actRows.map((a) => ({
         type: a.type,
@@ -707,7 +679,7 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
       const dealsWon = Number(closedSummary?.won_cnt || 0);
       const dealsLost = Number(closedSummary?.lost_cnt || 0);
       const closedDenom = dealsWon + dealsLost;
-      const winRatePct = closedDenom > 0 ? Math.round((dealsWon / closedDenom) * 1000) / 10 : 0;
+      const winRatePct = closedDenom > 0 ? Math.round((dealsWon / closedDenom) * 1000) / 10 : null;
       const wonValDec = normalizeDecimalString(closedSummary?.won_val || '0.00');
 
       const sourceRows = await queryRows<any>(
@@ -758,16 +730,16 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
       const wonBySourceRows = await queryRows<any>(
         pool,
         `SELECT
-           COALESCE(d.origin_source, l.source, 'Website') AS source,
+           COALESCE(d.origin_source, l.source, 'Unattributed') AS source,
            COUNT(DISTINCT d.id) AS won_deals,
            COALESCE(SUM(COALESCE(d.closed_value_bdt, d.value)), '0.00') AS won_revenue_bdt
          FROM deals d
          INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
-         LEFT JOIN leads l ON l.id = d.origin_lead_id OR l.converted_deal_id = d.id
+         LEFT JOIN leads l ON l.id = d.origin_lead_id
          WHERE d.deleted_at IS NULL AND ps.is_won = 1
            AND d.closed_at >= ? AND d.closed_at < ?
            AND ${dealScope.sql}
-         GROUP BY COALESCE(d.origin_source, l.source, 'Website')`,
+         GROUP BY COALESCE(d.origin_source, l.source, 'Unattributed')`,
         [range.startUtc, range.endExclusiveUtc, ...dealScope.params]
       );
 
@@ -797,6 +769,7 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
     }
 
     if (reportType === 'performance') {
+      const activityScope = buildParentScopeSql(actor, 'a');
       const rows = await queryRows<any>(
         pool,
         `SELECT
@@ -811,21 +784,21 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
            ) AS leads_handled,
            (
              SELECT COUNT(*) FROM activities a
-             WHERE a.actor_id = u.id
+             WHERE a.actor_id = u.id AND ${activityScope.sql}
                AND a.timestamp >= ? AND a.timestamp < ?
            ) AS activities_logged,
            (
              SELECT COUNT(*) FROM deals d
              INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
              WHERE d.deleted_at IS NULL AND ps.is_won = 1
-               AND COALESCE(d.closed_owner_id, d.owner_id) = u.id
+               AND d.owner_id = u.id
                AND d.closed_at >= ? AND d.closed_at < ?
            ) AS won_deals,
            (
              SELECT COUNT(*) FROM deals d
              INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
              WHERE d.deleted_at IS NULL AND ps.is_lost = 1
-               AND COALESCE(d.closed_owner_id, d.owner_id) = u.id
+               AND d.owner_id = u.id
                AND d.closed_at >= ? AND d.closed_at < ?
            ) AS lost_deals,
            COALESCE((
@@ -833,7 +806,7 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
              FROM deals d
              INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
              WHERE d.deleted_at IS NULL AND ps.is_won = 1
-               AND COALESCE(d.closed_owner_id, d.owner_id) = u.id
+               AND d.owner_id = u.id
                AND d.closed_at >= ? AND d.closed_at < ?
            ), '0.00') AS won_revenue_bdt
          FROM users u
@@ -843,6 +816,7 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
         [
           range.startUtc,
           range.endExclusiveUtc,
+          ...activityScope.params,
           range.startUtc,
           range.endExclusiveUtc,
           range.startUtc,
@@ -900,7 +874,7 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
              FROM deals d
              INNER JOIN pipeline_stages ps ON ps.id = d.stage_id
              WHERE d.deleted_at IS NULL AND ps.is_won = 1
-               AND COALESCE(d.closed_owner_id, d.owner_id) = u.id
+               AND d.owner_id = u.id
                AND d.closed_at >= ? AND d.closed_at < ?
            ), '0.00') AS achieved_bdt
          FROM users u
@@ -1011,7 +985,7 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
             weightedList: [] as string[],
           };
           entry.count++;
-          entry.valueList.push(String(r.value));
+          if (r.value != null) entry.valueList.push(String(r.value));
           entry.weightedList.push(
             weightedDecimalValue(r.value, Number(r.probability ?? r.stage_prob ?? 50))
           );
@@ -1037,6 +1011,7 @@ dashboardReportsSearchRouter.get('/reports/:reportType', requireAuth, async (req
           startDate,
           endDate,
           dealsCount: rows.length,
+          unknownValues: rows.filter(r => r.value == null).length,
           totalValue: decimalToPresentationNumber(totalValDec),
           totalValueDecimal: totalValDec,
           weightedValue: decimalToPresentationNumber(weightedValDec),

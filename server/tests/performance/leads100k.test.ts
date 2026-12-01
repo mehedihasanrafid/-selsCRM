@@ -1,3 +1,7 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { env } from '../../src/config/env';
+import { assertDisposableDatabase } from '../../src/config/testSafety';
 import { describe, it, beforeAll as before, afterAll as after } from 'vitest';
 import assert from 'node:assert/strict';
 import request from 'supertest';
@@ -12,6 +16,7 @@ describe('SalesDesk CRM Backend — 100,000-Lead Performance & EXPLAIN Benchmark
   let adminToken = '';
 
   before(async () => {
+    assertDisposableDatabase(env.DB_NAME);
     await runMigrations();
     console.log('Seeding 100,000 leads in MySQL 8.0 InnoDB for performance benchmark...');
     await seedDatabase({ syntheticLeadsCount: 100000 });
@@ -23,8 +28,6 @@ describe('SalesDesk CRM Backend — 100,000-Lead Performance & EXPLAIN Benchmark
   });
 
   after(async () => {
-    // Restore default 10,000 synthetic leads + 18 named leads for fast day-to-day dev
-    await seedDatabase({ syntheticLeadsCount: 10000 });
     await closePool();
   });
 
@@ -58,18 +61,27 @@ describe('SalesDesk CRM Backend — 100,000-Lead Performance & EXPLAIN Benchmark
       listLatencies.push(elapsed);
     }
     listLatencies.sort((a, b) => a - b);
-    const p95List = listLatencies[Math.floor(listLatencies.length * 0.95)];
+    const p95List = listLatencies[Math.ceil(listLatencies.length * 0.95) - 1];
     console.log(
       `100k Leads Paginated List Latency — min: ${listLatencies[0].toFixed(1)}ms, median: ${listLatencies[10].toFixed(1)}ms, p95: ${p95List.toFixed(1)}ms`
     );
     assert.ok(p95List < 2000, `Expected p95 list latency < 2000ms, got ${p95List.toFixed(1)}ms`);
+
+    const searchLatencies: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const start = performance.now();
+      await request(app).get('/api/v1/search?q=Software').set('Authorization', `Bearer ${adminToken}`).expect(200);
+      searchLatencies.push(performance.now() - start);
+    }
+    searchLatencies.sort((a, b) => a - b);
+    console.log(`Search median: ${searchLatencies[10].toFixed(1)}ms, p95: ${searchLatencies[18].toFixed(1)}ms`);
 
     // 3. Benchmark 10 dashboard + report aggregation requests over 100k leads
     const dashLatencies: number[] = [];
     for (let i = 0; i < 10; i++) {
       const t0 = performance.now();
       const res = await request(app)
-        .get('/api/v1/dashboard?month=2026-11')
+        .get('/api/v1/dashboard?period=month')
         .set('Authorization', `Bearer ${adminToken}`);
       const elapsed = performance.now() - t0;
       assert.equal(res.status, 200);
@@ -80,6 +92,10 @@ describe('SalesDesk CRM Backend — 100,000-Lead Performance & EXPLAIN Benchmark
     console.log(
       `100k Leads Dashboard Aggregation Latency — min: ${dashLatencies[0].toFixed(1)}ms, p95: ${p95Dash.toFixed(1)}ms`
     );
+    writeFileSync(join(env.STORAGE_LOCAL_DIR, 'benchmark.json'), JSON.stringify({
+      totalActiveLeads, concurrency: 1, warmups: 0, explainScoped,
+      listMs: listLatencies, searchMs: searchLatencies, dashboardMs: dashLatencies
+    }));
     assert.ok(p95Dash < 2000, `Expected p95 dashboard latency < 2000ms, got ${p95Dash.toFixed(1)}ms`);
   });
 });

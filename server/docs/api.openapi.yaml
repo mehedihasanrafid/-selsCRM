@@ -65,8 +65,8 @@ components:
           type: string
           enum: [New, Contacted, Qualified, Unqualified]
         leadScore: { type: integer }
-        estimatedBudget: { type: number }
-        estimatedBudgetDecimal: { type: string, example: "1200000.00" }
+        estimatedBudget: { type: number, nullable: true }
+        estimatedBudgetDecimal: { type: string, nullable: true, example: "1200000.00" }
         unqualifiedReason:
           type: string
           enum: [Price, Competitor, No Budget, No Response, Other]
@@ -91,12 +91,12 @@ components:
         companyName: { type: string }
         contactId: { type: string }
         contactName: { type: string }
-        value: { type: number }
-        valueDecimal: { type: string, example: "1250000.50" }
+        value: { type: number, nullable: true }
+        valueDecimal: { type: string, nullable: true, example: "1250000.50" }
         currency: { type: string, example: "BDT" }
         probability: { type: integer }
         priority: { type: string, enum: [high, medium, low] }
-        expectedClose: { type: string, format: date, example: "2026-12-15" }
+        expectedClose: { type: string, nullable: true, format: date, example: "2026-12-15" }
         ownerId: { type: string }
         ownerName: { type: string }
         lossReason: { type: string, enum: [Price, Competitor, No Budget, No Response, Other] }
@@ -350,6 +350,33 @@ paths:
         '200':
           description: Lead moved to Trash
 
+  /leads/bulk-reassign:
+    post:
+      summary: Assign selected leads atomically within manager or admin scope
+      security: [{ sessionCookie: [], csrfHeader: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ownerId, records]
+              properties:
+                ownerId: { type: string }
+                records:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [id, version]
+                    properties:
+                      id: { type: string }
+                      version: { type: integer }
+      responses:
+        '200': { description: All selected leads assigned }
+        '409': { description: Stale version. The entire batch rolls back. }
+
   /leads/{id}/reassign:
     post:
       summary: Concurrency-safe lead reassignment (Admin or own-team Manager)
@@ -365,7 +392,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [ownerId]
+              required: [ownerId, version]
               properties:
                 ownerId: { type: string, example: "u-2" }
                 version: { type: integer, example: 1 }

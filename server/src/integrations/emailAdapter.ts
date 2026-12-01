@@ -42,7 +42,7 @@ export async function sendTransactionalEmail(input: SendEmailInput): Promise<{
   }
 
   // Attempt best-effort delivery to local Mailpit / SMTP catcher if listening
-  if (env.NODE_ENV !== 'test') {
+  if (env.NODE_ENV !== 'test' && env.MAIL_CAPTURE_ONLY !== 'true') {
     try {
       const transporter = nodemailer.createTransport({
         host: env.SMTP_HOST,

@@ -1,3 +1,5 @@
+import { optionalMoney } from '../../utils/datesAndMoney';
+import { leadListQuery } from '../leads/leadListQuery';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
@@ -196,15 +198,20 @@ export async function processImportJob(jobId: string): Promise<void> {
 
   const fileBytes = await readPrivateStorageObject(job.storage_key);
   const parsed = parseSpreadsheetBuffer(job.file_name, fileBytes);
-  const mapping: Record<string, string> = job.column_mapping_json
+  const chosenMapping: Record<string, string> = job.column_mapping_json
     ? typeof job.column_mapping_json === 'string'
       ? JSON.parse(job.column_mapping_json)
       : job.column_mapping_json
     : suggestColumnMapping(parsed.headers);
 
+  const mapping = { ...suggestColumnMapping(parsed.headers), ...chosenMapping };
   const entityType: 'lead' | 'contact' = job.entity_type || 'lead';
   const policy: 'skip' | 'update' | 'create_anyway' = job.policy || 'skip';
   const defaultOwnerId = job.default_owner_id || initiatorUser.id;
+  if (!initiatorCtx.assignableOwnerIds.includes(defaultOwnerId)) {
+    await executeSql(pool, "UPDATE import_jobs SET status = 'failed', completed_at = NOW(3) WHERE id = ?", [jobId]);
+    return;
+  }
   const cfDefs = await listCustomFieldDefinitions(pool, entityType);
 
   // Check which rows were already processed on an earlier attempt
@@ -223,10 +230,11 @@ export async function processImportJob(jobId: string): Promise<void> {
     if (existingRowNums.has(rowNumber)) continue;
 
     const rawRow = parsed.rows[idx];
-    const mapped: Record<string, any> = { customFields: {} };
+    const mapped: Record<string, any> = Object.create(null);
+    mapped.customFields = Object.create(null);
 
     for (const [colHeader, targetField] of Object.entries(mapping)) {
-      if (!targetField || targetField === 'ignore') continue;
+      if (typeof targetField !== 'string' || !targetField || targetField === 'ignore') continue;
       const val = rawRow[colHeader] ?? '';
       if (targetField.startsWith('customFields.')) {
         const cfKey = targetField.slice('customFields.'.length);
@@ -236,23 +244,20 @@ export async function processImportJob(jobId: string): Promise<void> {
       }
     }
 
-    // Fallback direct header lookup if mapping omitted standard names
-    const name = String(mapped.name ?? rawRow.name ?? rawRow.Name ?? rawRow.Full_Name ?? '').trim();
-    const company = String(
-      mapped.company ?? rawRow.company ?? rawRow.Company ?? rawRow.Organization ?? ''
-    ).trim();
-    const rawPhone = String(
-      mapped.phone ?? rawRow.phone ?? rawRow.Phone ?? rawRow.Mobile_No ?? ''
-    ).trim();
-    const rawEmail = String(
-      mapped.email ?? rawRow.email ?? rawRow.Email ?? rawRow.Email_Address ?? ''
-    ).trim();
-    const rawSource = String(mapped.source ?? rawRow.source ?? rawRow.Source ?? 'Website').trim();
-    const rawBudget = mapped.estimatedBudget ?? rawRow.budget ?? rawRow.Budget ?? '0';
-    const designation = String(mapped.designation ?? rawRow.designation ?? '').trim() || null;
-    const notes = String(mapped.notes ?? rawRow.notes ?? '').trim() || null;
+    const name = String(mapped.name || '').trim();
+    const company = String(mapped.company || '').trim();
+    const rawPhone = String(mapped.phone || '').trim();
+    const rawEmail = String(mapped.email || '').trim();
+    const rawSource = String(mapped.source || 'Other').trim();
+    const rawBudget = mapped.estimatedBudget ?? '';
+    const designation = String(mapped.designation || '').trim() || null;
+    const notes = String(mapped.notes || '').trim() || null;
 
     await withTransaction(async (conn) => {
+      // A foreground request and the durable worker may resume the same job. Serialize each row's outcome.
+      await queryOne(conn, 'SELECT id FROM import_jobs WHERE id = ? FOR UPDATE', [jobId]);
+      const done = await queryOne(conn, 'SELECT id FROM import_rows WHERE import_job_id = ? AND `row_number` = ?', [jobId,rowNumber]);
+      if (done) return;
       const recordOutcome = async (
         status: 'imported' | 'updated' | 'skipped' | 'failed',
         errorCode: string | null,
@@ -275,6 +280,7 @@ export async function processImportJob(jobId: string): Promise<void> {
             JSON.stringify(rawRow),
           ]
         );
+        await executeSql(conn, 'UPDATE import_jobs SET processed_rows = processed_rows + 1 WHERE id = ?', [jobId]);
       };
 
       // Validate mandatory fields
@@ -314,7 +320,7 @@ export async function processImportJob(jobId: string): Promise<void> {
       }
 
       const source = normalizeLeadSource(rawSource) || 'Other';
-      let budgetDec = '0.00';
+      let budgetDec: string | null = null;
       if (rawBudget !== undefined && rawBudget !== null && String(rawBudget).trim() !== '') {
         try {
           budgetDec = normalizeDecimalString(rawBudget);
@@ -399,7 +405,7 @@ export async function processImportJob(jobId: string): Promise<void> {
               `UPDATE leads
                SET name = ?, company = COALESCE(NULLIF(?, ''), company),
                    designation = COALESCE(?, designation),
-                   estimated_budget = CASE WHEN ? != '0.00' THEN ? ELSE estimated_budget END,
+                   estimated_budget = COALESCE(?, estimated_budget),
                    notes = COALESCE(?, notes),
                    updated_by_id = ?, version = version + 1
                WHERE id = ? AND deleted_at IS NULL`,
@@ -407,7 +413,6 @@ export async function processImportJob(jobId: string): Promise<void> {
                 name,
                 company,
                 designation,
-                budgetDec,
                 budgetDec,
                 notes,
                 initiatorUser.id,
@@ -453,7 +458,7 @@ export async function processImportJob(jobId: string): Promise<void> {
               (id, canonical_person_id, name, company, designation, phone, email,
                source, status, lead_score, estimated_budget, owner_id, tags_json,
                notes, custom_fields_json, last_contacted_at, last_activity_at, version, created_by_id, updated_by_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', 78, ?, ?, ?, ?, ?, NOW(3), NOW(3), 1, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'New', 78, ?, ?, ?, ?, ?, NULL, NOW(3), 1, ?, ?)`,
             [
               leadId,
               personId,
@@ -690,84 +695,86 @@ importsExportsRouter.post(
 
       let jobId = typeof req.body?.jobId === 'string' ? req.body.jobId.trim() : '';
 
-      if (jobId) {
-        const existingJob = await queryOne<any>(
-          pool,
-          `SELECT * FROM import_jobs WHERE id = ? LIMIT 1`,
-          [jobId]
-        );
-        if (!existingJob || existingJob.initiator_id !== actor.user.id) {
-          throw AppError.notFound('Import preview job not found.');
-        }
-
-        const customMapping =
-          req.body?.columnMapping && typeof req.body.columnMapping === 'object'
-            ? JSON.stringify(req.body.columnMapping)
-            : typeof req.body?.columnMapping === 'string'
-            ? req.body.columnMapping
-            : existingJob.column_mapping_json;
-
-        await executeSql(
-          pool,
-          `UPDATE import_jobs
-           SET policy = ?, entity_type = ?, default_owner_id = ?, column_mapping_json = ?, status = 'queued'
-           WHERE id = ?`,
-          [policy, entityType, defaultOwnerId, customMapping, jobId]
-        );
-      } else {
-        let fileBuffer: Buffer;
-        let fileName: string;
-        if (req.file) {
-          fileBuffer = req.file.buffer;
-          fileName = req.file.originalname;
-        } else if ((typeof req.body?.contentBase64 === 'string' || typeof req.body?.fileContentBase64 === 'string') && typeof req.body?.fileName === 'string') {
-          fileBuffer = Buffer.from(req.body.contentBase64 || req.body.fileContentBase64, 'base64');
-          fileName = req.body.fileName;
-        } else if (typeof req.body?.csvText === 'string' && typeof req.body?.fileName === 'string') {
-          fileBuffer = Buffer.from(req.body.csvText, 'utf8');
-          fileName = req.body.fileName;
-        } else {
-          throw AppError.badRequest('Provide an uploaded file or a previewed jobId.');
-        }
-
-        const parsed = parseSpreadsheetBuffer(fileName, fileBuffer);
-        const mapping =
-          req.body?.columnMapping && typeof req.body.columnMapping === 'object'
-            ? req.body.columnMapping
-            : typeof req.body?.columnMapping === 'string'
-            ? JSON.parse(req.body.columnMapping)
-            : suggestColumnMapping(parsed.headers);
-
-        const storageKey = await writePrivateStorageObject(fileBuffer, 'imp_src');
-        jobId = `job-${crypto.randomUUID()}`;
-
-        await executeSql(
-          pool,
-          `INSERT INTO import_jobs
-            (id, initiator_id, entity_type, file_name, storage_key, status, policy,
-             column_mapping_json, default_owner_id, total_rows)
-           VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
-          [
-            jobId,
-            actor.user.id,
-            entityType,
-            fileName,
-            storageKey,
-            policy,
-            JSON.stringify(mapping),
-            defaultOwnerId,
-            parsed.rows.length,
-          ]
-        );
-      }
-
-      await enqueueOutboxEvent(pool, 'IMPORT_JOB_QUEUED', { jobId });
-
-      // Process immediately if requested or if small batch so callers/UI get immediate durable summary while large jobs can also be polled
       const runAsyncOnly = req.body?.async === true || req.query.async === 'true';
-      if (!runAsyncOnly) {
-        await processImportJob(jobId);
-      }
+      const previewId = jobId;
+      const submitted = await withTransaction(async conn => {
+        jobId = previewId;
+        if (jobId) {
+          const existingJob = await queryOne<any>(
+            conn,
+            `SELECT * FROM import_jobs WHERE id = ? LIMIT 1`,
+            [jobId]
+          );
+          if (!existingJob || existingJob.initiator_id !== actor.user.id) {
+            throw AppError.notFound('Import preview job not found.');
+          }
+
+          const customMapping =
+            req.body?.columnMapping && typeof req.body.columnMapping === 'object'
+              ? JSON.stringify(req.body.columnMapping)
+              : typeof req.body?.columnMapping === 'string'
+              ? req.body.columnMapping
+              : existingJob.column_mapping_json;
+
+          const queued = await executeSql(
+            conn,
+            `UPDATE import_jobs
+             SET policy = ?, entity_type = ?, default_owner_id = ?, column_mapping_json = ?, status = 'queued'
+             WHERE id = ? AND status = 'preview_ready'`,
+            [policy, entityType, defaultOwnerId, customMapping, jobId]
+          );
+          if (!queued.affectedRows) return false;
+        } else {
+          let fileBuffer: Buffer;
+          let fileName: string;
+          if (req.file) {
+            fileBuffer = req.file.buffer;
+            fileName = req.file.originalname;
+          } else if ((typeof req.body?.contentBase64 === 'string' || typeof req.body?.fileContentBase64 === 'string') && typeof req.body?.fileName === 'string') {
+            fileBuffer = Buffer.from(req.body.contentBase64 || req.body.fileContentBase64, 'base64');
+            fileName = req.body.fileName;
+          } else if (typeof req.body?.csvText === 'string' && typeof req.body?.fileName === 'string') {
+            fileBuffer = Buffer.from(req.body.csvText, 'utf8');
+            fileName = req.body.fileName;
+          } else {
+            throw AppError.badRequest('Provide an uploaded file or a previewed jobId.');
+          }
+
+          const parsed = parseSpreadsheetBuffer(fileName, fileBuffer);
+          const mapping =
+            req.body?.columnMapping && typeof req.body.columnMapping === 'object'
+              ? req.body.columnMapping
+              : typeof req.body?.columnMapping === 'string'
+              ? JSON.parse(req.body.columnMapping)
+              : suggestColumnMapping(parsed.headers);
+
+          const storageKey = await writePrivateStorageObject(fileBuffer, 'imp_src');
+          jobId = `job-${crypto.randomUUID()}`;
+
+          await executeSql(
+            conn,
+            `INSERT INTO import_jobs
+              (id, initiator_id, entity_type, file_name, storage_key, status, policy,
+               column_mapping_json, default_owner_id, total_rows)
+             VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
+            [
+              jobId,
+              actor.user.id,
+              entityType,
+              fileName,
+              storageKey,
+              policy,
+              JSON.stringify(mapping),
+              defaultOwnerId,
+              parsed.rows.length,
+            ]
+          );
+        }
+        await enqueueOutboxEvent(conn, 'IMPORT_JOB_QUEUED', { jobId });
+        return true;
+      });
+
+      if (submitted && !runAsyncOnly) await processImportJob(jobId);
 
       const dto = await formatImportJobDto(jobId);
       return sendSuccess(res, dto, {}, 201);
@@ -863,37 +870,16 @@ export async function generateExportCsvBuffer(
   const pool = getPool();
 
   if (exportType === 'leads') {
-    const scope = buildOwnerScopeSql(actor, 'l.owner_id');
-    const whereClauses: string[] = ['l.deleted_at IS NULL', scope.sql];
-    const params: any[] = [...scope.params];
-
-    if (filters.status && filters.status !== 'All') {
-      whereClauses.push('l.status = ?');
-      params.push(filters.status);
-    }
-    if (filters.source && filters.source !== 'All') {
-      whereClauses.push('l.source = ?');
-      params.push(normalizeLeadSource(filters.source) || filters.source);
-    }
-    if (filters.owner && filters.owner !== 'All') {
-      whereClauses.push('l.owner_id = ?');
-      params.push(filters.owner);
-    }
-    if (filters.search && String(filters.search).trim()) {
-      const q = `%${String(filters.search).trim()}%`;
-      whereClauses.push('(l.name LIKE ? OR l.company LIKE ? OR l.email LIKE ? OR l.phone LIKE ?)');
-      params.push(q, q, q, q);
-    }
-
+    const { whereSql, orderBySql, queryParams } = leadListQuery(actor, filters);
     const rows = await queryRows<any>(
       pool,
       `SELECT l.id, l.name, l.designation, l.company, l.phone, l.email, l.source, l.status,
               l.lead_score, l.estimated_budget, u.name AS owner_name, l.created_at
        FROM leads l
        INNER JOIN users u ON u.id = l.owner_id
-       WHERE ${whereClauses.join(' AND ')}
-       ORDER BY l.created_at DESC, l.id DESC`,
-      params
+       WHERE ${whereSql}
+       ORDER BY ${orderBySql}`,
+      queryParams
     );
 
     const headers = [
@@ -920,7 +906,7 @@ export async function generateExportCsvBuffer(
       Source: r.source,
       Status: r.status,
       Lead_Score: r.lead_score,
-      Estimated_Budget_BDT: normalizeDecimalString(r.estimated_budget),
+      Estimated_Budget_BDT: optionalMoney(r.estimated_budget),
       Owner: r.owner_name,
       Created: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
     }));
@@ -1025,12 +1011,12 @@ export async function generateExportCsvBuffer(
       Company: r.company_name,
       Contact: r.contact_name,
       Stage: r.stage_name,
-      Value_BDT: normalizeDecimalString(r.value),
+      Value_BDT: optionalMoney(r.value),
       Probability_Pct: r.probability,
       Expected_Close:
         r.expected_close instanceof Date
           ? r.expected_close.toISOString().slice(0, 10)
-          : String(r.expected_close).slice(0, 10),
+          : r.expected_close ? String(r.expected_close).slice(0, 10) : '',
       Owner: r.owner_name,
     }));
     return {
@@ -1054,7 +1040,7 @@ importsExportsRouter.post(
       const filters = req.body?.filters && typeof req.body.filters === 'object' ? req.body.filters : {};
 
       const generated = await generateExportCsvBuffer(actor, exportType, filters);
-      const storageKey = await writePrivateStorageObject(generated.buffer, 'exp');
+      // Downloads are rendered against current ownership.
       const jobId = `exp-${crypto.randomUUID()}`;
       const expiresAt = new Date(Date.now() + 2 * 3600 * 1000);
 
@@ -1072,7 +1058,7 @@ importsExportsRouter.post(
             roleSnapshot: actor.user.role,
             teamIdSnapshot: actor.user.teamId,
           }),
-          storageKey,
+          null,
           generated.fileName,
           generated.rowCount,
           expiresAt,
@@ -1124,22 +1110,8 @@ importsExportsRouter.get('/exports/:id/download', requireAuth, async (req, res, 
         ? JSON.parse(job.filters_json)
         : job.filters_json
       : {};
-    const scopeChanged =
-      storedMeta.roleSnapshot !== actor.user.role ||
-      storedMeta.teamIdSnapshot !== actor.user.teamId;
-
-    let csvBytes: Buffer;
-    if (scopeChanged || !job.storage_key) {
-      const fresh = await generateExportCsvBuffer(
-        actor,
-        job.export_type,
-        storedMeta.filters || {}
-      );
-      csvBytes = fresh.buffer;
-    } else {
-      csvBytes = await readPrivateStorageObject(job.storage_key);
-    }
-
+    const { buffer: csvBytes } = await generateExportCsvBuffer(actor, job.export_type, storedMeta.filters || {});
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
       'Content-Disposition',

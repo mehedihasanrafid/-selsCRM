@@ -32,6 +32,7 @@ const envSchema = z.object({
   STORAGE_LOCAL_DIR: z.string().default('./storage/uploads'),
   MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
 
+  MAIL_CAPTURE_ONLY: z.enum(['true', 'false']).default('false'),
   SMTP_HOST: z.string().default('127.0.0.1'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   SMTP_FROM: z.string().default('SalesDesk CRM <no-reply@salesdesk.local>'),

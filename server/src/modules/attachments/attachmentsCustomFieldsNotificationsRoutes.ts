@@ -1,3 +1,4 @@
+import { notificationScopeSql } from '../../policies/scopePolicy';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
@@ -484,20 +485,20 @@ attachmentsCustomFieldsNotificationsRouter.get(
   requireAuth,
   async (req, res, next) => {
     try {
-      const actor = req.actor!;
+      const scope = notificationScopeSql(req.actor!);
       const pool = getPool();
       const rows = await queryRows<any>(
         pool,
-        `SELECT * FROM notifications
-         WHERE recipient_id = ?
+        `SELECT * FROM notifications n
+         WHERE ${scope.sql}
          ORDER BY created_at DESC, id DESC
          LIMIT 100`,
-        [actor.user.id]
+        scope.params
       );
       const unreadRow = await queryOne<{ cnt: number }>(
         pool,
-        `SELECT COUNT(*) AS cnt FROM notifications WHERE recipient_id = ? AND is_read = 0`,
-        [actor.user.id]
+        `SELECT COUNT(*) AS cnt FROM notifications n WHERE ${scope.sql} AND is_read = 0`,
+        scope.params
       );
 
       return sendSuccess(res, rows.map(mapNotificationRowToDto), {
@@ -514,11 +515,11 @@ attachmentsCustomFieldsNotificationsRouter.get(
   requireAuth,
   async (req, res, next) => {
     try {
-      const actor = req.actor!;
+      const scope = notificationScopeSql(req.actor!);
       const row = await queryOne<{ cnt: number }>(
         getPool(),
-        `SELECT COUNT(*) AS cnt FROM notifications WHERE recipient_id = ? AND is_read = 0`,
-        [actor.user.id]
+        `SELECT COUNT(*) AS cnt FROM notifications n WHERE ${scope.sql} AND is_read = 0`,
+        scope.params
       );
       return sendSuccess(res, { unreadCount: Number(row?.cnt || 0) });
     } catch (err) {
@@ -532,14 +533,14 @@ attachmentsCustomFieldsNotificationsRouter.patch(
   requireAuth,
   async (req, res, next) => {
     try {
-      const actor = req.actor!;
+      const scope = notificationScopeSql(req.actor!);
       const pool = getPool();
       const resUpdate = await executeSql(
         pool,
-        `UPDATE notifications
+        `UPDATE notifications n
          SET is_read = 1, read_at = NOW(3)
-         WHERE id = ? AND recipient_id = ?`,
-        [String(req.params.id), actor.user.id]
+         WHERE n.id = ? AND ${scope.sql}`,
+        [String(req.params.id), ...scope.params]
       );
       if (resUpdate.affectedRows === 0) {
         throw AppError.notFound('Notification not found.');
@@ -556,13 +557,13 @@ attachmentsCustomFieldsNotificationsRouter.post(
   requireAuth,
   async (req, res, next) => {
     try {
-      const actor = req.actor!;
+      const scope = notificationScopeSql(req.actor!);
       await executeSql(
         getPool(),
-        `UPDATE notifications
+        `UPDATE notifications n
          SET is_read = 1, read_at = NOW(3)
-         WHERE recipient_id = ? AND is_read = 0`,
-        [actor.user.id]
+         WHERE ${scope.sql} AND is_read = 0`,
+        scope.params
       );
       return sendSuccess(res, { markedAllRead: true });
     } catch (err) {

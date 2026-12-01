@@ -376,6 +376,19 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
  */
 export async function processPendingOutboxEvents(limit = 50): Promise<number> {
   const pool = getPool();
+  // One dispatcher per database. MySQL releases the advisory lock if the owning connection dies.
+  const lease = await pool.getConnection();
+  const lockName = "CONCAT('outbox:', LEFT(SHA2(DATABASE(), 256), 54))";
+  try {
+    const claim = await queryOne<{ acquired: number }>(lease, `SELECT GET_LOCK(${lockName}, 0) AS acquired`);
+    if (!claim?.acquired) return 0;
+    try { return await drainPendingEvents(limit); }
+    finally { await lease.query(`SELECT RELEASE_LOCK(${lockName})`); }
+  } finally { lease.release(); }
+}
+
+async function drainPendingEvents(limit: number) {
+  const pool = getPool();
   const rows = await queryRows<any>(
     pool,
     `SELECT * FROM outbox_events
@@ -398,7 +411,7 @@ export async function processPendingOutboxEvents(limit = 50): Promise<number> {
       );
       processedCount++;
     } catch (err: any) {
-      logger.error({ err, eventId: row.id }, 'Failed to process outbox event');
+      logger.error({ errorType: err?.name, eventId: row.id }, 'Failed to process outbox event');
       const nextAttempts = Number(row.attempts || 0) + 1;
       const nextStatus = nextAttempts >= 5 ? 'failed' : 'pending';
       const backoffSec = Math.min(300, Math.pow(2, nextAttempts) * 5);
@@ -408,7 +421,7 @@ export async function processPendingOutboxEvents(limit = 50): Promise<number> {
          SET status = ?, attempts = ?, last_error = ?,
              available_at = DATE_ADD(NOW(3), INTERVAL ? SECOND)
          WHERE id = ?`,
-        [nextStatus, nextAttempts, String(err?.message || err), backoffSec, row.id]
+        [nextStatus, nextAttempts, String(err?.code || err?.name || 'Processing error'), backoffSec, row.id]
       );
     }
   }

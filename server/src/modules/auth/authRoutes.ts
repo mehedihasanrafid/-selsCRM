@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { env } from '../../config/env';
-import { getPool, executeSql, queryOne } from '../../core/database';
+import { getPool, executeSql, queryOne, withTransaction } from '../../core/database';
 import { AppError, sendSuccess } from '../../core/errors';
 import { writeAuditLog } from '../../core/auditOutbox';
 import { requireAuth, rateLimit } from '../../middleware/authMiddleware';
@@ -98,36 +98,33 @@ authRouter.post(
         throw AppError.accountDeactivated('This user account has been deactivated.');
       }
 
-      // Rotate session if caller already had a session cookie
-      const existingCookie = req.cookies?.[env.SESSION_COOKIE_NAME];
-      if (existingCookie) {
-        await executeSql(
-          pool,
-          `UPDATE user_sessions SET revoked_at = NOW(3) WHERE token_hash = ?`,
-          [sha256Hex(existingCookie)]
-        );
-      }
-
       const rawToken = generateOpaqueToken(32);
       const tokenHash = sha256Hex(rawToken);
       const csrfToken = generateOpaqueToken(24);
       const sessionId = `sess-${crypto.randomUUID()}`;
       const expiresAt = new Date(Date.now() + env.SESSION_TTL_HOURS * 3600 * 1000);
 
-      await executeSql(
-        pool,
-        `INSERT INTO user_sessions (id, user_id, token_hash, csrf_token, ip_address, user_agent, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          sessionId,
-          userRow.id,
-          tokenHash,
-          csrfToken,
-          req.ip || '127.0.0.1',
-          (req.header('user-agent') || '').slice(0, 250),
-          expiresAt,
-        ]
-      );
+      await withTransaction(async (conn) => {
+        const checked = await queryOne<{ password_hash: string; status: string }>(
+          conn, 'SELECT password_hash, status FROM users WHERE id = ? FOR UPDATE', [userRow.id]
+        );
+        if (checked?.status !== 'active' || checked.password_hash !== userRow.password_hash) {
+          throw AppError.unauthenticated('Account changed. Sign in again.');
+        }
+        const existingCookie = req.cookies?.[env.SESSION_COOKIE_NAME];
+        if (existingCookie) {
+          await executeSql(conn, 'UPDATE user_sessions SET revoked_at = NOW(3) WHERE token_hash = ?', [sha256Hex(existingCookie)]);
+        }
+        await executeSql(
+          conn,
+          `INSERT INTO user_sessions (id, user_id, token_hash, csrf_token, ip_address, user_agent, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            sessionId, userRow.id, tokenHash, csrfToken, req.ip || '127.0.0.1',
+            (req.header('user-agent') || '').slice(0, 250), expiresAt,
+          ]
+        );
+      });
 
       setSessionCookie(res, rawToken);
       const userDto = await formatUserDto(userRow.id);
@@ -135,7 +132,7 @@ authRouter.post(
       return sendSuccess(res, {
         user: userDto,
         csrfToken,
-        sessionToken: rawToken,
+        ...(!req.header('origin') ? { sessionToken: rawToken } : {}),
         serverNow: new Date().toISOString(),
         timezone: 'Asia/Dhaka',
         currency: 'BDT',
@@ -188,65 +185,62 @@ authRouter.post('/auth/change-password', requireAuth, async (req, res, next) => 
       });
     }
 
-    const pool = getPool();
-    const userRow = await queryOne<any>(
-      pool,
-      `SELECT id, name, password_hash FROM users WHERE id = ? LIMIT 1`,
-      [req.actor!.user.id]
+    const current = await queryOne<{ password_hash: string }>(
+      getPool(),
+      'SELECT password_hash FROM users WHERE id = ? AND status = ?',
+      [req.actor!.user.id, 'active']
     );
-    if (!userRow || !(await verifyPassword(currentPassword, userRow.password_hash))) {
+    if (!current || !(await verifyPassword(currentPassword, current.password_hash))) {
       throw AppError.validation('Current password is incorrect.', {
         currentPassword: 'Current password is incorrect.',
       });
     }
 
     const nextHash = await hashPassword(newPassword);
-    await executeSql(
-      pool,
-      `UPDATE users SET password_hash = ?, version = version + 1 WHERE id = ?`,
-      [nextHash, userRow.id]
-    );
-
-    // Revoke all other sessions for this user and rotate current session
-    await executeSql(
-      pool,
-      `UPDATE user_sessions SET revoked_at = NOW(3) WHERE user_id = ?`,
-      [userRow.id]
-    );
-
     const rawToken = generateOpaqueToken(32);
     const csrfToken = generateOpaqueToken(24);
     const expiresAt = new Date(Date.now() + env.SESSION_TTL_HOURS * 3600 * 1000);
-    await executeSql(
-      pool,
-      `INSERT INTO user_sessions (id, user_id, token_hash, csrf_token, ip_address, user_agent, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        `sess-${crypto.randomUUID()}`,
-        userRow.id,
-        sha256Hex(rawToken),
-        csrfToken,
-        req.ip || '127.0.0.1',
-        (req.header('user-agent') || '').slice(0, 250),
-        expiresAt,
-      ]
-    );
+    const actor = req.actor!;
+    await withTransaction(async (conn) => {
+      const user = await queryOne<{ name: string; password_hash: string; status: string }>(
+        conn, 'SELECT name, password_hash, status FROM users WHERE id = ? FOR UPDATE', [actor.user.id]
+      );
+      if (!user || user.status !== 'active' || user.password_hash !== current.password_hash) {
+        throw AppError.unauthenticated('Account changed. Sign in again.');
+      }
+      const session = await queryOne<{ id: string }>(
+        conn,
+        'SELECT id FROM user_sessions WHERE id = ? AND revoked_at IS NULL AND expires_at > NOW(3) FOR UPDATE',
+        [actor.sessionId]
+      );
+      if (!session) throw AppError.unauthenticated('Session expired. Sign in again.');
 
-    setSessionCookie(res, rawToken);
-    await writeAuditLog(pool, {
-      actorId: userRow.id,
-      actorName: userRow.name,
-      entityType: 'User',
-      entityId: userRow.id,
-      entityTitle: userRow.name,
-      action: 'update',
-      fieldChanged: 'password',
-      oldValue: '[REDACTED]',
-      newValue: '[ROTATED]',
-      requestId: req.requestId,
+      await executeSql(conn, 'UPDATE users SET password_hash = ?, version = version + 1 WHERE id = ?', [nextHash, actor.user.id]);
+      await executeSql(conn, 'UPDATE user_sessions SET revoked_at = NOW(3) WHERE user_id = ? AND revoked_at IS NULL', [actor.user.id]);
+      await executeSql(
+        conn,
+        `INSERT INTO user_sessions (id, user_id, token_hash, csrf_token, ip_address, user_agent, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          `sess-${crypto.randomUUID()}`, actor.user.id, sha256Hex(rawToken), csrfToken,
+          req.ip || '127.0.0.1', (req.header('user-agent') || '').slice(0, 250), expiresAt,
+        ]
+      );
+      await writeAuditLog(conn, {
+        actorId: actor.user.id,
+        actorName: user.name,
+        entityType: 'User',
+        entityId: actor.user.id,
+        entityTitle: user.name,
+        action: 'update',
+        fieldChanged: 'password',
+        oldValue: '[REDACTED]',
+        newValue: '[ROTATED]',
+        requestId: req.requestId,
+      });
     });
-
-    return sendSuccess(res, { updated: true, csrfToken, sessionToken: rawToken });
+    setSessionCookie(res, rawToken);
+    return sendSuccess(res, { updated: true, csrfToken, ...(!req.header('origin') ? { sessionToken: rawToken } : {}) });
   } catch (err) {
     next(err);
   }

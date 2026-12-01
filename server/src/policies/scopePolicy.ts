@@ -157,3 +157,31 @@ export function buildOwnerScopeSql(
     params: [...ids],
   };
 }
+
+/** Authorize a work item and its current parent, including after reassignment or soft deletion. */
+export function buildParentScopeSql(actor: ActorContext, alias: 't' | 'm' | 'a' | 'n') {
+  const scope = buildOwnerScopeSql(actor, 'p.owner_id');
+  const parents = [['lead', 'leads'], ['deal', 'deals'], ['contact', 'contacts'], ['company', 'companies']];
+  const clauses = parents.map(([type, table]) =>
+    `(${alias}.entity_type = '${type}' AND EXISTS (SELECT 1 FROM ${table} p
+       WHERE p.id = ${alias}.entity_id AND p.deleted_at IS NULL AND ${scope.sql}))`
+  );
+  if (alias === 't' || alias === 'm') clauses.push(`(${alias}.entity_type IS NULL AND ${alias}.entity_id IS NULL)`);
+  return { sql: `(${clauses.join(' OR ')})`, params: parents.flatMap(() => scope.params) };
+}
+
+export function buildWorkScopeSql(actor: ActorContext, alias: 't' | 'm') {
+  const owner = buildOwnerScopeSql(actor, alias === 't' ? 't.assignee_id' : 'm.owner_id');
+  const parent = buildParentScopeSql(actor, alias);
+  return { sql: `(${owner.sql} AND ${parent.sql})`, params: [...owner.params, ...parent.params] };
+}
+
+export function notificationScopeSql(actor: ActorContext) {
+  const record = buildParentScopeSql(actor, 'n');
+  const task = buildWorkScopeSql(actor, 't');
+  return { sql: `(n.recipient_id = ? AND (
+    ${record.sql} OR (n.entity_type = 'task' AND EXISTS (
+      SELECT 1 FROM tasks t WHERE t.id = n.entity_id AND ${task.sql}))
+    OR (n.entity_id IS NULL AND (n.link IS NULL OR n.link IN ('/leads','/my-day','/notifications')))))`,
+    params: [actor.user.id, ...record.params, ...task.params] };
+}

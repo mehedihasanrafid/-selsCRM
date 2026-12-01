@@ -111,12 +111,13 @@ usersTeamsRouter.post('/users', requireAuth, requireRoles('admin'), async (req, 
     const teamId = typeof req.body?.teamId === 'string' ? req.body.teamId.trim() : '';
     const password = typeof req.body?.password === 'string' && req.body.password.length >= 8
       ? req.body.password
-      : 'SalesDesk#2026';
+      : '';
     const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
     const designation = typeof req.body?.designation === 'string' ? req.body.designation.trim() : '';
     const targetThisMonth = req.body?.targetThisMonth !== undefined ? normalizeDecimalString(req.body.targetThisMonth) : '1000000.00';
 
     const fieldErrors: Record<string, string> = {};
+    if (!password) fieldErrors.password = 'Provide an initial password of at least eight characters.';
     if (!name) fieldErrors.name = 'Full name is required.';
     if (!email || !isValidEmail(email)) fieldErrors.email = 'Valid corporate email is required.';
     if (!['admin', 'manager', 'executive'].includes(role)) fieldErrors.role = 'Choose a valid role.';

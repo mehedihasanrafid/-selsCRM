@@ -37,7 +37,9 @@ export function parseSpreadsheetBuffer(fileName: string, buffer: Buffer): Parsed
     throw AppError.validation('Import file must contain a header row and at least one data row.');
   }
 
-  const headers = nonEmptyRows[0].map((h) => h.trim()).filter(Boolean);
+  const columns = nonEmptyRows[0].map((name, index) => ({ name: name.trim(), index })).filter(col => col.name);
+  const headers = columns.map(col => col.name);
+  if (new Set(headers).size !== headers.length) throw AppError.validation('Import column names must be unique.');
   if (headers.length === 0) {
     throw AppError.validation('Import file header row is empty.');
   }
@@ -50,9 +52,9 @@ export function parseSpreadsheetBuffer(fileName: string, buffer: Buffer): Parsed
   }
 
   const rows: Record<string, string>[] = dataRows.map((cells) => {
-    const obj: Record<string, string> = {};
-    headers.forEach((header, idx) => {
-      obj[header] = (cells[idx] ?? '').trim();
+    const obj: Record<string, string> = Object.create(null);
+    columns.forEach(({ name, index }) => {
+      obj[name] = (cells[index] ?? '').trim();
     });
     return obj;
   });
@@ -126,6 +128,7 @@ function extractZipEntries(buffer: Buffer): Map<string, Buffer> {
   }
 
   const entries = new Map<string, Buffer>();
+  let remainingBytes = 32 * 1024 * 1024;
   let offset = 0;
 
   while (offset + 30 <= buffer.length) {
@@ -142,11 +145,15 @@ function extractZipEntries(buffer: Buffer): Map<string, Buffer> {
 
     if (dataEnd > buffer.length) break;
     const rawData = buffer.subarray(dataStart, dataEnd);
+    if (remainingBytes <= 0 || entries.size >= 2048) throw AppError.validation('Spreadsheet is too large when unpacked.');
     if (compression === 0) {
       entries.set(name, rawData);
     } else if (compression === 8) {
-      entries.set(name, zlib.inflateRawSync(rawData));
+      try { entries.set(name, zlib.inflateRawSync(rawData, { maxOutputLength: remainingBytes })); }
+      catch { throw AppError.validation('Spreadsheet is damaged or exceeds the unpacked size limit.'); }
     }
+    remainingBytes -= entries.get(name)?.length || 0;
+    if (remainingBytes < 0) throw AppError.validation('Spreadsheet exceeds the unpacked size limit.');
     offset = dataEnd;
   }
 
@@ -159,6 +166,7 @@ function colRefToIndex(cellRef: string): number {
   for (let i = 0; i < letters.length; i++) {
     idx = idx * 26 + (letters.charCodeAt(i) - 64);
   }
+  if (idx > 16384) throw AppError.validation('Spreadsheet column exceeds the XLSX column limit.');
   return Math.max(0, idx - 1);
 }
 

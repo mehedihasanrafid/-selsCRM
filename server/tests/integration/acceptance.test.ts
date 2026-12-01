@@ -1,3 +1,5 @@
+import { env } from '../../src/config/env';
+import { assertDisposableDatabase } from '../../src/config/testSafety';
 import { describe, it, beforeAll as before, afterAll as after } from 'vitest';
 import assert from 'node:assert/strict';
 import request from 'supertest';
@@ -22,7 +24,7 @@ interface AuthSession {
 
 async function loginAs(email: string, password = 'Password123!'): Promise<AuthSession> {
   const res = await request(app).post('/api/v1/auth/login').send({ email, password });
-  assert.equal(res.status, 200, `Login failed for ${email}: ${JSON.stringify(res.body)}`);
+  assert.equal(res.status, 200, `Login failed for ${email}: ${res.status}`);
   const rawSet = res.headers['set-cookie'] as unknown as string[] | string | undefined;
   const rawCookies: string[] = Array.isArray(rawSet) ? rawSet : rawSet ? [rawSet] : [];
   const cookieHeader = rawCookies.map((c) => c.split(';')[0]).join('; ');
@@ -41,6 +43,7 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
   let execBetaSession: AuthSession;
 
   before(async () => {
+    assertDisposableDatabase(env.DB_NAME);
     await runMigrations();
     await seedDatabase({ syntheticLeadsCount: 250 });
     adminSession = await loginAs('admin@salesdesk.com');
@@ -51,6 +54,75 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
 
   after(async () => {
     await closePool();
+  });
+
+  it('distinguishes undiscovered and zero deal amounts and rejects stale or missing versions', async () => {
+    const auth = `Bearer ${adminSession.token}`;
+    const lead = (await request(app).post('/api/v1/leads').set('Authorization',auth)
+      .send({name:'Fixture opportunity',company:'Fixture account',phone:'01633000443',source:'Referral',status:'Qualified'}).expect(201)).body.data;
+    assert.equal(lead.estimatedBudgetDecimal, null);
+    const converted = (await request(app).post('/api/v1/leads/'+lead.id+'/convert').set('Authorization',auth)
+      .send({createDeal:true,version:lead.version}).expect(200)).body.data;
+    const url = '/api/v1/deals/'+converted.dealId;
+    const deal = (await request(app).get(url).set('Authorization',auth).expect(200)).body.data;
+    assert.equal(deal.valueDecimal,null);
+    assert.equal(deal.expectedClose,null);
+    await request(app).post(url+'/won').set('Authorization',auth).send({}).expect(422);
+    await request(app).post(url+'/won').set('Authorization',auth).send({version:deal.version}).expect(422);
+    const won = (await request(app).post(url+'/won').set('Authorization',auth).send({version:deal.version,value:'0.00'}).expect(200)).body.data;
+    assert.equal(won.valueDecimal,'0.00');
+    assert.ok(won.closedAt);
+    await request(app).patch(url).set('Authorization',auth).send({version:deal.version,title:'Stale'}).expect(409);
+  });
+
+  it('preserves spreadsheet column positions and atomically rejects stale bulk assignments', async () => {
+    const auth = `Bearer ${adminSession.token}`;
+    const preview = await request(app).post('/api/v1/imports/preview').set('Authorization',auth)
+      .send({fileName:'positions.csv',csvText:'Name,,Phone\nFixture,ignored,01711000999'}).expect(200);
+    assert.deepEqual(preview.body.data.sampleRows,[{Name:'Fixture',Phone:'01711000999'}]);
+    const records = (await request(app).get('/api/v1/leads?pageSize=2').set('Authorization',auth).expect(200)).body.data;
+    const versions = records.map((r: any) => ({id:r.id,version:r.version}));
+    const change = (items: any[]) => request(app).post('/api/v1/leads/bulk-reassign').set('Authorization',auth)
+      .send({records:items,ownerId:'u-2'});
+    await change([versions[0],{...versions[1],version:0}]).expect(409);
+    const first = await request(app).get('/api/v1/leads/'+versions[0].id).set('Authorization',auth).expect(200);
+    assert.equal(first.body.data.version,versions[0].version);
+    await change(versions).expect(200);
+  });
+
+  it('revokes work, notifications, search and export rows when a lead changes owner', async () => {
+    const token = `Bearer ${execAlphaSession.token}`;
+    const admin = `Bearer ${adminSession.token}`;
+    const lead = await request(app).post('/api/v1/leads').set('Authorization', token)
+      .send({ name: 'Scope Regression', company: 'Fixture', phone: '01765439281', source: 'Other' }).expect(201);
+    const id = lead.body.data.id;
+    const relatedRecord = { type: 'lead', id };
+    const date = '2026-12-01';
+    const task = await request(app).post('/api/v1/tasks').set('Authorization', token)
+      .send({ title: 'Fixture callback', dueDate: date, dueTime: '10:00', relatedRecord }).expect(201);
+    const meeting = await request(app).post('/api/v1/meetings').set('Authorization', token)
+      .send({ title: 'Fixture visit', date, startTime: '10:00', endTime: '11:00', location: 'Office',
+        companyName: 'Fixture', attendeeName: 'Fixture lead', relatedRecord }).expect(201);
+    const job = await request(app).post('/api/v1/exports').set('Authorization', token).send({exportType:'leads'}).expect(201);
+    const download = () => request(app).get(job.body.data.downloadUrl).set('Authorization', token).expect(200);
+    assert.ok((await download()).text.includes(id));
+    await getPool().query(`INSERT INTO notifications (id, recipient_id, title, message, type, entity_type, entity_id)
+      VALUES ('scope-notification', ?, 'Fixture alert', 'Follow up', 'reminder', 'lead', ?)`, [execAlphaSession.user.id, id]);
+    const list = (route: string) => request(app).get('/api/v1/'+route).set('Authorization',token).expect(200);
+    assert.ok((await list('notifications')).body.data.some((n: any) => n.id === 'scope-notification'));
+    await request(app).post('/api/v1/leads/'+id+'/reassign').set('Authorization',admin)
+      .send({ownerId:execBetaSession.user.id, version:lead.body.data.version}).expect(200);
+    assert.ok(!(await download()).text.includes(id));
+    assert.ok(!(await list('notifications')).body.data.some((n: any) => n.id === 'scope-notification'));
+    assert.equal((await list('search?q=Scope%20Regression')).body.data.leads.length,0);
+    assert.ok(!(await list('tasks')).body.data.some((t: any) => t.id === task.body.data.id));
+    assert.ok(!(await list('meetings')).body.data.some((m: any) => m.id === meeting.body.data.id));
+    const agenda = (await list('my-day?date='+date)).body.data;
+    assert.ok(!agenda.tasksForDate.some((t: any) => t.id === task.body.data.id));
+    assert.ok(!agenda.meetingsForDate.some((m: any) => m.id === meeting.body.data.id));
+    await request(app).patch('/api/v1/tasks/'+task.body.data.id).set('Authorization',token)
+      .send({status:'completed'}).expect(404);
+    await request(app).get('/api/v1/leads/'+id).set('Authorization',token).expect(404);
   });
 
   it('1 & 2. Enforces role-based permissions (Admin, Manager, Executive) across CRUD, direct ID, nested records, search, dashboard, exports, and blocks browser-supplied role/owner escalation', async () => {
@@ -422,21 +494,21 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     const stageNoReason = await request(app)
       .post(`/api/v1/deals/${dealId}/stage`)
       .set('Authorization', `Bearer ${execAlphaSession.token}`)
-      .send({ stageId: 'stage-lost' });
+      .send({ version: dealCreate.body.data.version, stageId: 'stage-lost' });
     assert.equal(stageNoReason.status, 422);
 
     // Path 2: PATCH /deals/:id to stage-lost without lossReason -> 422
     const patchNoReason = await request(app)
       .patch(`/api/v1/deals/${dealId}`)
       .set('Authorization', `Bearer ${execAlphaSession.token}`)
-      .send({ stageId: 'stage-lost' });
+      .send({ version: dealCreate.body.data.version, stageId: 'stage-lost' });
     assert.equal(patchNoReason.status, 422);
 
     // Path 3: POST /deals/:id/lost with valid lossReason -> 200
     const lostOk = await request(app)
       .post(`/api/v1/deals/${dealId}/lost`)
       .set('Authorization', `Bearer ${execAlphaSession.token}`)
-      .send({ lossReason: 'Price' });
+      .send({ version: dealCreate.body.data.version, lossReason: 'Price' });
     assert.equal(lostOk.status, 200);
     assert.equal(lostOk.body.data.stageId, 'stage-lost');
     assert.equal(lostOk.body.data.lossReason, 'Price');
@@ -445,20 +517,20 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     const execReopen = await request(app)
       .post(`/api/v1/deals/${dealId}/stage`)
       .set('Authorization', `Bearer ${execAlphaSession.token}`)
-      .send({ stageId: 'stage-proposal' });
+      .send({ version: lostOk.body.data.version, stageId: 'stage-proposal' });
     assert.equal(execReopen.status, 403);
 
     const mgrReopen = await request(app)
       .post(`/api/v1/deals/${dealId}/stage`)
       .set('Authorization', `Bearer ${managerAlphaSession.token}`)
-      .send({ stageId: 'stage-proposal' });
+      .send({ version: lostOk.body.data.version, stageId: 'stage-proposal' });
     assert.equal(mgrReopen.status, 403);
 
     // Admin can reopen the closed deal -> 200
     const adminReopen = await request(app)
       .post(`/api/v1/deals/${dealId}/stage`)
       .set('Authorization', `Bearer ${adminSession.token}`)
-      .send({ stageId: 'stage-proposal' });
+      .send({ version: lostOk.body.data.version, stageId: 'stage-proposal' });
     assert.equal(adminReopen.status, 200);
     assert.equal(adminReopen.body.data.stageId, 'stage-proposal');
   });
@@ -935,7 +1007,6 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
   it('22. Captures website leads with round-robin executive assignment, idempotency, and non-enumerating public duplicate response', async () => {
     const web1 = await request(app)
       .post('/api/v1/website-leads')
-      .set('x-api-key', 'salesdesk-website-capture-key-2026')
       .set('Idempotency-Key', 'web-capture-test-1')
       .send({
         name: 'Website Visitor One',
@@ -950,14 +1021,13 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     // Submitting a duplicate phone on the public endpoint returns 200 accepted:true without leaking existing customer details
     const webDup = await request(app)
       .post('/api/v1/website-leads')
-      .set('x-api-key', 'salesdesk-website-capture-key-2026')
       .send({
         name: 'Enumerator Probe',
         company: 'Probe Co',
         phone: '+8801714998877',
         email: 'visitor1@uttarasoft.com.bd',
       });
-    assert.equal(webDup.status, 200);
+    assert.equal(webDup.status, 201);
     assert.equal(webDup.body.data.accepted, true);
     assert.equal(webDup.body.data.ownerName, undefined);
   });
@@ -1018,7 +1088,7 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     await request(app)
       .post(`/api/v1/deals/${autoDeal.body.data.id}/stage`)
       .set('Authorization', `Bearer ${execAlphaSession.token}`)
-      .send({ stageId: 'stage-proposal' });
+      .send({ stageId: 'stage-proposal', version: autoDeal.body.data.version });
 
     await runWorkerCycleOnce();
 
@@ -1035,4 +1105,29 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     const staleCount2 = await processStaleLeadAutomations();
     assert.equal(staleCount2, 0);
   });
+  it('rotates password and CSRF atomically and rejects revoked and expired sessions', async () => {
+    const email = 'mitu@salesdesk.com';
+    const current = await loginAs(email);
+    const another = await loginAs(email);
+    const origin = 'http://127.0.0.1:5173';
+    const newPassword = 'DisposableFixtureOnly-2026';
+    const changed = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Origin', origin)
+      .set('Cookie', current.cookie)
+      .set('X-CSRF-Token', current.csrfToken)
+      .send({ currentPassword: 'Password123!', newPassword })
+      .expect(200);
+    assert.equal(changed.body.data.sessionToken, undefined);
+    assert.notEqual(changed.body.data.csrfToken, current.csrfToken);
+    const rotatedCookie = String(changed.get('Set-Cookie')?.[0]).split(';')[0];
+    await request(app).get('/api/v1/auth/me').set('Cookie', rotatedCookie).expect(200);
+    await request(app).get('/api/v1/auth/me').set('Cookie', current.cookie).expect(401);
+    await request(app).get('/api/v1/auth/me').set('Cookie', another.cookie).expect(401);
+    await request(app).post('/api/v1/auth/login').send({ email, password: 'Password123!' }).expect(401);
+    await loginAs(email, newPassword);
+    await executeSql(getPool(), 'UPDATE user_sessions SET expires_at = DATE_SUB(NOW(3), INTERVAL 1 SECOND) WHERE user_id = ?', [current.user.id]);
+    await request(app).get('/api/v1/auth/me').set('Cookie', rotatedCookie).expect(401);
+  });
+
 });

@@ -43,7 +43,7 @@ websiteLeadsRouter.post(
 
       // If X-Webhook-Secret header is provided, verify it matches env.WEBSITE_LEAD_WEBHOOK_SECRET
       const suppliedSecret = req.header('x-webhook-secret');
-      if (suppliedSecret !== undefined && suppliedSecret !== env.WEBSITE_LEAD_WEBHOOK_SECRET) {
+      if (suppliedSecret !== undefined && (!env.WEBSITE_LEAD_WEBHOOK_SECRET || suppliedSecret !== env.WEBSITE_LEAD_WEBHOOK_SECRET)) {
         throw AppError.unauthenticated('Invalid website webhook secret.');
       }
 
@@ -67,7 +67,7 @@ websiteLeadsRouter.post(
         throw AppError.validation('Please check your contact form details.', fieldErrors);
       }
 
-      let budgetDec = '0.00';
+      let budgetDec: string | null = null;
       if (body.estimatedBudget !== undefined && body.estimatedBudget !== null && body.estimatedBudget !== '') {
         try {
           budgetDec = normalizeDecimalString(body.estimatedBudget);
@@ -166,7 +166,7 @@ websiteLeadsRouter.post(
             (id, canonical_person_id, name, company, designation, phone, email,
              source, status, lead_score, estimated_budget, owner_id, tags_json, notes,
              custom_fields_json, last_contacted_at, last_activity_at, version)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'Website', 'New', 82, ?, ?, ?, ?, '{}', NOW(3), NOW(3), 1)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'Website', 'New', 82, ?, ?, ?, ?, '{}', NULL, NOW(3), 1)`,
           [
             leadId,
             personId,
@@ -235,11 +235,16 @@ websiteLeadsRouter.post(
         return payload;
       });
 
+      if (!suppliedSecret) return sendSuccess(res, { accepted: true, status: 'received' }, {}, 201);
       if (result?.duplicate || result?.status === 'received') {
         return sendSuccess(res, result, {}, 200);
       }
       return sendSuccess(res, result, {}, 201);
     } catch (err) {
+      if (!req.header('x-webhook-secret') && err instanceof AppError &&
+          ['DUPLICATE_IDENTITY','AMBIGUOUS_IDENTITY'].includes(err.code)) {
+        return sendSuccess(res, { accepted: true, status: 'received' }, {}, 201);
+      }
       next(err);
     }
   }

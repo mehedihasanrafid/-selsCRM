@@ -1,3 +1,6 @@
+import { isValidDateKey } from '../../utils/datesAndMoney';
+import { optionalMoney } from '../../utils/datesAndMoney';
+import { leadListQuery } from './leadListQuery';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { PoolConnection } from 'mysql2/promise';
@@ -15,7 +18,6 @@ import {
   assertCanAccessOwner,
   assertCanAssignOwner,
   assertRole,
-  buildOwnerScopeSql,
 } from '../../policies/scopePolicy';
 import {
   allocateOrUpdateIdentities,
@@ -28,9 +30,7 @@ import {
 } from '../../utils/identity';
 import {
   decimalToPresentationNumber,
-  getDhakaPeriodRange,
   normalizeDecimalString,
-  PeriodPreset,
 } from '../../utils/datesAndMoney';
 import {
   listCustomFieldDefinitions,
@@ -59,7 +59,7 @@ export function mapLeadRowToDto(row: any) {
       ? JSON.parse(row.custom_fields_json)
       : row.custom_fields_json
     : {};
-  const budgetDec = normalizeDecimalString(row.estimated_budget ?? '0.00');
+  const budgetDec = optionalMoney(row.estimated_budget);
 
   return {
     id: row.id,
@@ -71,7 +71,7 @@ export function mapLeadRowToDto(row: any) {
     source: row.source,
     status: row.status,
     leadScore: Number(row.lead_score ?? 75),
-    estimatedBudget: decimalToPresentationNumber(budgetDec),
+    estimatedBudget: budgetDec === null ? null : decimalToPresentationNumber(budgetDec),
     estimatedBudgetDecimal: budgetDec,
     ownerId: row.owner_id,
     ownerName: row.owner_name || 'Assigned Rep',
@@ -133,7 +133,7 @@ export async function createLeadInTx(
     fieldErrors.unqualifiedReason = 'Choose a valid unqualification reason.';
   }
 
-  let budgetDec = '0.00';
+  let budgetDec: string | null = null;
   if (rawInput.estimatedBudget !== undefined && rawInput.estimatedBudget !== null && rawInput.estimatedBudget !== '') {
     try {
       budgetDec = normalizeDecimalString(rawInput.estimatedBudget);
@@ -191,7 +191,7 @@ export async function createLeadInTx(
       (id, canonical_person_id, name, company, designation, phone, email, source, status,
        lead_score, estimated_budget, unqualified_reason, owner_id, tags_json, notes,
        custom_fields_json, last_contacted_at, last_activity_at, version, created_by_id, updated_by_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3), 1, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NOW(3), 1, ?, ?)`,
     [
       leadId,
       personId,
@@ -306,112 +306,7 @@ leadsRouter.get('/leads', requireAuth, async (req, res, next) => {
     const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 20));
     const offset = (page - 1) * pageSize;
 
-    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
-    const status = typeof req.query.status === 'string' ? req.query.status.trim() : 'All';
-    const rawSource = typeof req.query.source === 'string' ? req.query.source.trim() : 'All';
-    const owner = typeof req.query.owner === 'string' ? req.query.owner.trim() : 'All';
-    const tag = typeof req.query.tag === 'string' ? req.query.tag.trim() : '';
-    const includeConverted = req.query.includeConverted !== 'false';
-    const datePreset = (typeof req.query.datePreset === 'string' ? req.query.datePreset : 'any') as
-      | PeriodPreset
-      | 'any';
-    const dateFrom = typeof req.query.dateFrom === 'string' ? req.query.dateFrom.trim() : '';
-    const dateTo = typeof req.query.dateTo === 'string' ? req.query.dateTo.trim() : '';
-    const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
-
-    const whereClauses: string[] = ['l.deleted_at IS NULL'];
-    const queryParams: any[] = [];
-
-    if (!includeConverted) {
-      whereClauses.push('l.converted_at IS NULL');
-    }
-
-    const scope = buildOwnerScopeSql(actor, 'l.owner_id');
-    whereClauses.push(scope.sql);
-    queryParams.push(...scope.params);
-
-    if (status && status !== 'All') {
-      whereClauses.push('l.status = ?');
-      queryParams.push(status);
-    }
-
-    if (rawSource && rawSource !== 'All') {
-      const mappedSource = normalizeLeadSource(rawSource);
-      whereClauses.push('l.source = ?');
-      queryParams.push(mappedSource || rawSource);
-    }
-
-    if (owner && owner !== 'All') {
-      whereClauses.push('l.owner_id = ?');
-      queryParams.push(owner);
-    }
-
-    if (tag) {
-      whereClauses.push('JSON_CONTAINS(l.tags_json, JSON_QUOTE(?))');
-      queryParams.push(tag);
-    }
-
-    if (datePreset && datePreset !== 'any') {
-      try {
-        const range = getDhakaPeriodRange(datePreset, new Date(), dateFrom, dateTo);
-        whereClauses.push('l.created_at >= ? AND l.created_at < ?');
-        queryParams.push(range.startUtc, range.endExclusiveUtc);
-      } catch (err: any) {
-        throw AppError.validation(err.message || 'Invalid date range filter.', {
-          dateRange: err.message || 'Invalid date range.',
-        });
-      }
-    }
-
-    if (search) {
-      const isPhoneLike = /^[+\d\s().-]+$/.test(search);
-      const normPhone = isPhoneLike && isValidBDPhone(search) ? normalizeBDPhone(search) : null;
-      const digitsOnly = isPhoneLike ? search.replace(/\D/g, '') : '';
-
-      if (normPhone) {
-        whereClauses.push('l.phone = ?');
-        queryParams.push(normPhone);
-      } else if (digitsOnly.length >= 4) {
-        const likePhone = `%${digitsOnly}%`;
-        whereClauses.push('l.phone LIKE ?');
-        queryParams.push(likePhone);
-      } else {
-        const likeTerm = `%${search}%`;
-        whereClauses.push('(l.name LIKE ? OR l.company LIKE ? OR l.email LIKE ? OR l.phone LIKE ?)');
-        queryParams.push(likeTerm, likeTerm, likeTerm, likeTerm);
-      }
-    }
-
-    // Custom field filters: query params prefixed with cf.<fieldKey> or cf_<fieldKey>
-    for (const [qKey, qVal] of Object.entries(req.query)) {
-      if ((qKey.startsWith('cf.') || qKey.startsWith('cf_')) && typeof qVal === 'string' && qVal.trim() !== '') {
-        const fieldKey = qKey.slice(3);
-        const trimmedVal = qVal.trim();
-        whereClauses.push(`EXISTS (
-          SELECT 1 FROM custom_field_values cfv
-          INNER JOIN custom_field_definitions cfd ON cfd.id = cfv.definition_id
-          WHERE cfv.entity_type = 'lead'
-            AND cfv.entity_id = l.id
-            AND cfd.field_key = ?
-            AND (
-              cfv.value_text = ?
-              OR cfv.value_number = ?
-              OR cfv.value_date = ?
-              OR (cfv.value_boolean = 1 AND ? IN ('true', '1'))
-              OR (cfv.value_boolean = 0 AND ? IN ('false', '0'))
-            )
-        )`);
-        const numVal = Number.isFinite(Number(trimmedVal)) ? Number(trimmedVal) : null;
-        queryParams.push(fieldKey, trimmedVal, numVal, trimmedVal, trimmedVal.toLowerCase(), trimmedVal.toLowerCase());
-      }
-    }
-
-    let orderBySql = 'l.created_at DESC, l.id DESC';
-    if (sort === 'name') orderBySql = 'l.name ASC, l.id ASC';
-    else if (sort === 'score') orderBySql = 'l.lead_score DESC, l.id DESC';
-    else if (sort === 'budget') orderBySql = 'l.estimated_budget DESC, l.id DESC';
-
-    const whereSql = whereClauses.join(' AND ');
+    const { whereSql, orderBySql, queryParams } = leadListQuery(actor, req.query);
 
     const countRow = await queryOne<{ total: string | number }>(
       pool,
@@ -423,11 +318,10 @@ leadsRouter.get('/leads', requireAuth, async (req, res, next) => {
     const rows = await queryRows<any>(
       pool,
       `SELECT l.*, u.name AS owner_name
-       FROM leads l
+       FROM (SELECT l.id FROM leads l WHERE ${whereSql} ORDER BY ${orderBySql} LIMIT ? OFFSET ?) page_ids
+       INNER JOIN leads l ON l.id = page_ids.id
        INNER JOIN users u ON u.id = l.owner_id
-       WHERE ${whereSql}
-       ORDER BY ${orderBySql}
-       LIMIT ? OFFSET ?`,
+       ORDER BY ${orderBySql}`,
       [...queryParams, pageSize, offset]
     );
 
@@ -504,7 +398,8 @@ leadsRouter.patch('/leads/:id', requireAuth, async (req, res, next) => {
           ? Number(req.header('if-match'))
           : undefined;
 
-      if (suppliedVersion !== undefined && suppliedVersion !== Number(existing.version)) {
+      if (suppliedVersion === undefined) throw AppError.validation('Refresh the lead and submit its version.', { version: 'Required.' });
+      if (suppliedVersion !== Number(existing.version)) {
         throw AppError.versionConflict(Number(existing.version));
       }
 
@@ -545,11 +440,11 @@ leadsRouter.patch('/leads/:id', requireAuth, async (req, res, next) => {
         fieldErrors.unqualifiedReason = 'An unqualification reason is required.';
       }
 
-      let nextBudgetDec = normalizeDecimalString(existing.estimated_budget);
+      let nextBudgetDec = optionalMoney(existing.estimated_budget);
       if (body.estimatedBudget !== undefined) {
         try {
-          nextBudgetDec = normalizeDecimalString(body.estimatedBudget);
-          if (nextBudgetDec.startsWith('-')) {
+          nextBudgetDec = optionalMoney(body.estimatedBudget);
+          if (nextBudgetDec?.startsWith('-')) {
             fieldErrors.estimatedBudget = 'Budget must be zero or a positive number.';
           }
         } catch {
@@ -595,6 +490,9 @@ leadsRouter.patch('/leads/:id', requireAuth, async (req, res, next) => {
       const phoneChanged = normPhone !== normalizeBDPhone(existing.phone);
       const emailChanged = normEmail !== normalizeEmail(existing.email);
 
+      if (existing.converted_contact_id && (phoneChanged || emailChanged)) {
+        throw AppError.validation('Update the identity on the converted contact.');
+      }
       if (phoneChanged || emailChanged) {
         await allocateOrUpdateIdentities(conn, {
           canonicalPersonId: existing.canonical_person_id,
@@ -690,6 +588,118 @@ leadsRouter.patch('/leads/:id', requireAuth, async (req, res, next) => {
 /**
  * Concurrency-Safe Lead Reassignment (POST /api/v1/leads/:id/reassign)
  */
+async function reassignLead(conn: PoolConnection, actor: ActorContext, leadId: string, newOwnerId: string, suppliedVersion: number | undefined) {
+  assertRole(actor, ['admin', 'manager']);
+  assertCanAssignOwner(actor, newOwnerId);
+  const existing = await queryOne<any>(
+    conn,
+    `SELECT l.*, u.name AS owner_name
+     FROM leads l
+     INNER JOIN users u ON u.id = l.owner_id
+     WHERE l.id = ? AND l.deleted_at IS NULL
+     FOR UPDATE`,
+    [leadId]
+  );
+  if (!existing) throw AppError.notFound('Lead not found.');
+  assertCanAccessOwner(actor, existing.owner_id, 'Lead not found.');
+
+  if (suppliedVersion === undefined) throw AppError.validation('Refresh the lead and submit its version.', { version: 'Required.' });
+  if (suppliedVersion !== Number(existing.version)) {
+    throw AppError.versionConflict(Number(existing.version));
+  }
+
+  const newOwner = await queryOne<any>(
+    conn,
+    `SELECT id, name, status FROM users WHERE id = ? AND status = 'active' LIMIT 1`,
+    [newOwnerId]
+  );
+  if (!newOwner) {
+    throw AppError.validation('Selected owner is not an active user.', {
+      ownerId: 'Choose an active owner.',
+    });
+  }
+
+  const resUpdate = await executeSql(
+    conn,
+    `UPDATE leads
+     SET owner_id = ?, updated_by_id = ?, version = version + 1
+     WHERE id = ? AND version = ?`,
+    [newOwner.id, actor.user.id, leadId, Number(existing.version)]
+  );
+  if (resUpdate.affectedRows === 0) {
+    throw AppError.versionConflict(Number(existing.version));
+  }
+
+  await executeSql(
+    conn,
+    `INSERT INTO activities
+      (id, type, title, description, actor_id, actor_name, entity_type, entity_id, entity_title, lead_id, timestamp)
+     VALUES (?, 'stage_change', ?, ?, ?, ?, 'lead', ?, ?, ?, NOW(3))`,
+    [
+      `act-${crypto.randomUUID()}`,
+      `Lead reassigned to ${newOwner.name}`,
+      `Reassigned from ${existing.owner_name} to ${newOwner.name} by ${actor.user.name}.`,
+      actor.user.id,
+      actor.user.name,
+      leadId,
+      existing.name,
+      leadId,
+    ]
+  );
+
+  await writeAuditLog(conn, {
+    actorId: actor.user.id,
+    actorName: actor.user.name,
+    entityType: 'Lead',
+    entityId: leadId,
+    entityTitle: `${existing.name} (${existing.company})`,
+    action: 'reassign',
+    fieldChanged: 'owner',
+    oldValue: existing.owner_name,
+    newValue: newOwner.name,
+    requestId: actor.requestId,
+  });
+
+  if (newOwner.id !== actor.user.id) {
+    await enqueueOutboxEvent(conn, 'LEAD_ASSIGNED', {
+      recipientId: newOwner.id,
+      actorId: actor.user.id,
+      actorName: actor.user.name,
+      leadId,
+      leadName: existing.name,
+      company: existing.company,
+    });
+  }
+
+  const refreshed = await queryOne<any>(
+    conn,
+    `SELECT l.*, u.name AS owner_name
+     FROM leads l
+     INNER JOIN users u ON u.id = l.owner_id
+     WHERE l.id = ? LIMIT 1`,
+    [leadId]
+  );
+  return mapLeadRowToDto(refreshed);
+}
+
+leadsRouter.post('/leads/bulk-reassign', requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.actor!;
+    assertRole(actor, ['admin', 'manager']);
+    const { records, ownerId } = req.body || {};
+    if (!Array.isArray(records) || records.length < 1 || records.length > 100 ||
+        !records.every(r => r && typeof r.id === 'string' && Number.isInteger(r.version)) ||
+        new Set(records.map(r => r.id)).size !== records.length || typeof ownerId !== 'string') {
+      throw AppError.validation('Select up to 100 distinct leads with current versions and an active owner.');
+    }
+    const sorted = [...records].sort((a, b) => a.id.localeCompare(b.id));
+    await withTransaction(async conn => {
+      for (const record of sorted) await reassignLead(conn, actor, record.id, ownerId, record.version);
+    });
+    return sendSuccess(res, { assigned: sorted.length });
+  } catch (err) { next(err); }
+});
+
 leadsRouter.post('/leads/:id/reassign', requireAuth, async (req, res, next) => {
   try {
     const actor = req.actor!;
@@ -709,96 +719,7 @@ leadsRouter.post('/leads/:id/reassign', requireAuth, async (req, res, next) => {
     }
     assertCanAssignOwner(actor, newOwnerId);
 
-    const updated = await withTransaction(async (conn) => {
-      const existing = await queryOne<any>(
-        conn,
-        `SELECT l.*, u.name AS owner_name
-         FROM leads l
-         INNER JOIN users u ON u.id = l.owner_id
-         WHERE l.id = ? AND l.deleted_at IS NULL
-         FOR UPDATE`,
-        [leadId]
-      );
-      if (!existing) throw AppError.notFound('Lead not found.');
-      assertCanAccessOwner(actor, existing.owner_id, 'Lead not found.');
-
-      if (suppliedVersion !== undefined && suppliedVersion !== Number(existing.version)) {
-        throw AppError.versionConflict(Number(existing.version));
-      }
-
-      const newOwner = await queryOne<any>(
-        conn,
-        `SELECT id, name, status FROM users WHERE id = ? AND status = 'active' LIMIT 1`,
-        [newOwnerId]
-      );
-      if (!newOwner) {
-        throw AppError.validation('Selected owner is not an active user.', {
-          ownerId: 'Choose an active owner.',
-        });
-      }
-
-      const resUpdate = await executeSql(
-        conn,
-        `UPDATE leads
-         SET owner_id = ?, updated_by_id = ?, version = version + 1
-         WHERE id = ? AND version = ?`,
-        [newOwner.id, actor.user.id, leadId, Number(existing.version)]
-      );
-      if (resUpdate.affectedRows === 0) {
-        throw AppError.versionConflict(Number(existing.version));
-      }
-
-      await executeSql(
-        conn,
-        `INSERT INTO activities
-          (id, type, title, description, actor_id, actor_name, entity_type, entity_id, entity_title, lead_id, timestamp)
-         VALUES (?, 'stage_change', ?, ?, ?, ?, 'lead', ?, ?, ?, NOW(3))`,
-        [
-          `act-${crypto.randomUUID()}`,
-          `Lead reassigned to ${newOwner.name}`,
-          `Reassigned from ${existing.owner_name} to ${newOwner.name} by ${actor.user.name}.`,
-          actor.user.id,
-          actor.user.name,
-          leadId,
-          existing.name,
-          leadId,
-        ]
-      );
-
-      await writeAuditLog(conn, {
-        actorId: actor.user.id,
-        actorName: actor.user.name,
-        entityType: 'Lead',
-        entityId: leadId,
-        entityTitle: `${existing.name} (${existing.company})`,
-        action: 'reassign',
-        fieldChanged: 'owner',
-        oldValue: existing.owner_name,
-        newValue: newOwner.name,
-        requestId: req.requestId,
-      });
-
-      if (newOwner.id !== actor.user.id) {
-        await enqueueOutboxEvent(conn, 'LEAD_ASSIGNED', {
-          recipientId: newOwner.id,
-          actorId: actor.user.id,
-          actorName: actor.user.name,
-          leadId,
-          leadName: existing.name,
-          company: existing.company,
-        });
-      }
-
-      const refreshed = await queryOne<any>(
-        conn,
-        `SELECT l.*, u.name AS owner_name
-         FROM leads l
-         INNER JOIN users u ON u.id = l.owner_id
-         WHERE l.id = ? LIMIT 1`,
-        [leadId]
-      );
-      return mapLeadRowToDto(refreshed);
-    });
+    const updated = await withTransaction(conn => reassignLead(conn, actor, leadId, newOwnerId, suppliedVersion));
 
     return sendSuccess(res, updated);
   } catch (err) {
@@ -980,16 +901,6 @@ leadsRouter.post('/leads/:id/convert', requireAuth, async (req, res, next) => {
     }
 
     const conversionResult = await withTransaction(async (conn) => {
-      const idem = await checkIdempotency(conn, {
-        actorId: actor.user.id,
-        operation: `convert_lead:${leadId}`,
-        idempotencyKey,
-        requestPayload: req.body,
-      });
-      if (idem.hit) {
-        return idem.body;
-      }
-
       const lead = await queryOne<any>(
         conn,
         `SELECT l.*, u.name AS owner_name
@@ -1001,6 +912,16 @@ leadsRouter.post('/leads/:id/convert', requireAuth, async (req, res, next) => {
       );
       if (!lead) throw AppError.notFound('Lead not found.');
       assertCanAccessOwner(actor, lead.owner_id, 'Lead not found.');
+
+      const idem = await checkIdempotency(conn, {
+        actorId: actor.user.id,
+        operation: `convert_lead:${leadId}`,
+        idempotencyKey,
+        requestPayload: req.body,
+      });
+      if (idem.hit) {
+        return idem.body;
+      }
 
       // Idempotent retry when lead was already converted
       if (lead.converted_at) {
@@ -1195,7 +1116,7 @@ leadsRouter.post('/leads/:id/convert', requireAuth, async (req, res, next) => {
             ? req.body.dealTitle.trim()
             : `${companyName} Opportunity`;
 
-        let dealValDec = normalizeDecimalString(lead.estimated_budget ?? '0.00');
+        let dealValDec: string | null = null;
         if (req.body?.dealValue !== undefined && req.body?.dealValue !== null && req.body?.dealValue !== '') {
           try {
             dealValDec = normalizeDecimalString(req.body.dealValue);
@@ -1211,10 +1132,10 @@ leadsRouter.post('/leads/:id/convert', requireAuth, async (req, res, next) => {
           }
         }
 
-        const expectedClose =
-          typeof req.body?.expectedClose === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.expectedClose)
-            ? req.body.expectedClose
-            : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+        const expectedClose = req.body?.expectedClose || null;
+        if (expectedClose !== null && (typeof expectedClose !== 'string' || !isValidDateKey(expectedClose))) {
+          throw AppError.validation('Choose a valid expected close date.');
+        }
 
         dealId = `deal-${crypto.randomUUID()}`;
         await executeSql(

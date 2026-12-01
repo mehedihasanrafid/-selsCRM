@@ -174,8 +174,8 @@ export function getDhakaPeriodRange(
  */
 export function parseMoneyToPaisa(value: string | number | null | undefined): bigint {
   if (value === null || value === undefined || value === '') return 0n;
-  const str = typeof value === 'number' ? value.toFixed(2) : String(value).trim();
-  if (!/^-?\d+(?:\.\d{1,4})?$/.test(str)) {
+  const str = String(value).trim();
+  if (!/^-?\d+(?:\.\d{1,2})?$/.test(str)) {
     throw new Error(`Invalid monetary amount: ${value}`);
   }
   const negative = str.startsWith('-');
@@ -196,6 +196,10 @@ export function formatPaisaToDecimal(paisa: bigint): string {
 
 export function normalizeDecimalString(value: string | number | null | undefined): string {
   return formatPaisaToDecimal(parseMoneyToPaisa(value));
+}
+
+export function optionalMoney(value: string | number | null | undefined): string | null {
+  return value === null || value === undefined || value === '' ? null : normalizeDecimalString(value);
 }
 
 export function sumDecimalStrings(values: Array<string | number | null | undefined>): string {

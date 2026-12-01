@@ -1,3 +1,4 @@
+import { optionalMoney } from '../../utils/datesAndMoney';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { PoolConnection } from 'mysql2/promise';
@@ -72,11 +73,11 @@ export function mapDealRowToDto(row: any, historyRows: any[] = []) {
       ? JSON.parse(row.custom_fields_json)
       : row.custom_fields_json
     : {};
-  const valDec = normalizeDecimalString(row.value ?? '0.00');
+  const valDec = optionalMoney(row.value);
   const expectedCloseStr =
     row.expected_close instanceof Date
       ? row.expected_close.toISOString().slice(0, 10)
-      : String(row.expected_close).slice(0, 10);
+      : row.expected_close ? String(row.expected_close).slice(0, 10) : null;
 
   return {
     id: row.id,
@@ -87,7 +88,7 @@ export function mapDealRowToDto(row: any, historyRows: any[] = []) {
     companyName: row.company_name || '',
     contactId: row.contact_id || '',
     contactName: row.contact_name || '',
-    value: decimalToPresentationNumber(valDec),
+    value: valDec === null ? null : decimalToPresentationNumber(valDec),
     valueDecimal: valDec,
     currency: 'BDT',
     probability: Number(row.probability ?? 25),
@@ -580,14 +581,14 @@ pipelinesDealsRouter.post('/deals', requireAuth, async (req, res, next) => {
     if (!title) fieldErrors.title = 'Deal title is required.';
     if (!pipelineId) fieldErrors.pipelineId = 'Pipeline is required.';
     if (!stageId) fieldErrors.stageId = 'Stage is required.';
-    if (!isValidDateKey(expectedClose)) {
+    if (expectedClose && !isValidDateKey(expectedClose)) {
       fieldErrors.expectedClose = 'Expected close date must be a valid YYYY-MM-DD date.';
     }
 
-    let valDec = '0.00';
+    let valDec: string | null = null;
     try {
-      valDec = normalizeDecimalString(body.value ?? '0.00');
-      if (valDec.startsWith('-')) {
+      valDec = optionalMoney(body.value);
+      if (valDec?.startsWith('-')) {
         fieldErrors.value = 'Deal value cannot be negative.';
       }
     } catch {
@@ -612,6 +613,7 @@ pipelinesDealsRouter.post('/deals', requireAuth, async (req, res, next) => {
         fieldErrors.lossReason = 'A valid loss reason is required when creating a Lost deal.';
       }
 
+      if (stageRow?.is_won && valDec === null) fieldErrors.value = 'Enter the booked value for a won deal.';
       const ownerRow = await queryOne<any>(
         conn,
         `SELECT id, name, team_id FROM users WHERE id = ? AND status = 'active' LIMIT 1`,
@@ -693,7 +695,7 @@ pipelinesDealsRouter.post('/deals', requireAuth, async (req, res, next) => {
           prob,
           priority,
           healthStatus,
-          expectedClose,
+          expectedClose || null,
           ownerRow.id,
           isLost ? lossReason : null,
           isWon || isLost ? new Date() : null,
@@ -873,7 +875,8 @@ async function transitionOrUpdateDealInTx(
   if (!existing) throw AppError.notFound('Deal not found.');
   assertCanAccessOwner(actor, existing.owner_id, 'Deal not found.');
 
-  if (updates.version !== undefined && Number(updates.version) !== Number(existing.version)) {
+  if (updates.version === undefined) throw AppError.validation('Include the current deal version.');
+  if (Number(updates.version) !== Number(existing.version)) {
     throw AppError.versionConflict(Number(existing.version));
   }
 
@@ -882,11 +885,11 @@ async function transitionOrUpdateDealInTx(
     throw AppError.validation('Deal title cannot be empty.', { title: 'Enter a deal title.' });
   }
 
-  let nextValDec = normalizeDecimalString(existing.value);
+  let nextValDec = optionalMoney(existing.value);
   if (updates.value !== undefined) {
     try {
-      nextValDec = normalizeDecimalString(updates.value);
-      if (nextValDec.startsWith('-')) {
+      nextValDec = optionalMoney(updates.value);
+      if (nextValDec?.startsWith('-')) {
         throw AppError.validation('Deal value cannot be negative.', {
           value: 'Deal value must be zero or positive.',
         });
@@ -903,9 +906,9 @@ async function transitionOrUpdateDealInTx(
       ? updates.expectedClose
       : existing.expected_close instanceof Date
       ? existing.expected_close.toISOString().slice(0, 10)
-      : String(existing.expected_close).slice(0, 10);
+      : existing.expected_close ? String(existing.expected_close).slice(0, 10) : null;
 
-  if (!isValidDateKey(nextExpectedClose)) {
+  if (nextExpectedClose && !isValidDateKey(nextExpectedClose)) {
     throw AppError.validation('Expected close date must be a valid YYYY-MM-DD date.', {
       expectedClose: 'Invalid expected close date.',
     });
@@ -958,6 +961,7 @@ async function transitionOrUpdateDealInTx(
 
   const wasClosed = Boolean(existing.current_is_won) || Boolean(existing.current_is_lost);
   const isTargetWon = Boolean(targetStage.is_won);
+  if (isTargetWon && nextValDec === null) throw AppError.validation('Enter a final booked value before closing won.', { value: 'Required.' });
   const isTargetLost = Boolean(targetStage.is_lost);
   const isReopeningOrMovingClosed = wasClosed && stageChanged;
 
@@ -1034,7 +1038,7 @@ async function transitionOrUpdateDealInTx(
       targetStage.id,
       nextValDec,
       nextProb,
-      nextExpectedClose,
+      nextExpectedClose || null,
       nextOwnerId,
       resolvedLossReason,
       nextClosedAt,
@@ -1239,7 +1243,7 @@ pipelinesDealsRouter.post('/deals/:id/won', requireAuth, async (req, res, next) 
         conn,
         actor,
         dealId,
-        { stageId: wonStage.id, version: suppliedVersion },
+        { stageId: wonStage.id, value: req.body?.value, version: suppliedVersion },
         req.requestId
       );
     });
