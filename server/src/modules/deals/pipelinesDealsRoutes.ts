@@ -468,6 +468,11 @@ pipelinesDealsRouter.get('/deals', requireAuth, async (req, res, next) => {
       whereClauses.push('d.owner_id = ?');
       params.push(owner);
     }
+    const companyId = typeof req.query.companyId === 'string' ? req.query.companyId.trim() : '';
+    if (companyId) {
+      whereClauses.push('d.company_id = ?');
+      params.push(companyId);
+    }
     if (minVal && Number.isFinite(Number(minVal))) {
       whereClauses.push('d.value >= ?');
       params.push(normalizeDecimalString(minVal));

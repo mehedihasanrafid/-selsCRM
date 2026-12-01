@@ -919,8 +919,11 @@ contactsCompaniesRouter.patch('/companies/:id', requireAuth, async (req, res, ne
       }
 
       const nextName = body.name !== undefined ? String(body.name).trim() : existing.name;
+      if (!nextName || nextName.length > 191) {
+        throw AppError.validation('Enter a company name up to 191 characters.', { name: 'Invalid company name.' });
+      }
       const nextIndustry =
-        body.industry !== undefined ? String(body.industry).trim() : existing.industry;
+        body.industry !== undefined ? String(body.industry).trim() || 'Enterprise' : existing.industry;
       const nextWebsite =
         body.website !== undefined ? String(body.website).trim() : existing.website;
       const nextAddress =

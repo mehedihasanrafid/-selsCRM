@@ -504,6 +504,11 @@ paths:
     get:
       summary: List deals and Kanban stage column summaries within caller's scope
       security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: companyId
+          description: Filter to the company's deals within caller scope.
+          schema: { type: string }
       responses:
         '200':
           description: Deals list and stage summaries

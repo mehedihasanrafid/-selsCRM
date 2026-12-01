@@ -1105,6 +1105,38 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     const staleCount2 = await processStaleLeadAutomations();
     assert.equal(staleCount2, 0);
   });
+  it('creates and edits customer records without exposing linked records outside current scope', async () => {
+    const auth = `Bearer ${execAlphaSession.token}`;
+    const otherTeam = `Bearer ${execBetaSession.token}`;
+    const { data: company } = (await request(app).post('/api/v1/companies')
+      .set('Authorization', auth).send({ name: 'Fixture company', industry: 'Services' }).expect(201)).body;
+    const companyUrl = '/api/v1/companies/' + company.id;
+    await request(app).patch(companyUrl).set('Authorization', auth)
+      .send({ name: '  ', version: company.version }).expect(422);
+    await request(app).patch(companyUrl).set('Authorization', auth)
+      .send({ name: 'Renamed fixture company', version: company.version }).expect(200);
+    await request(app).patch(companyUrl).set('Authorization', auth)
+      .send({ name: 'Stale update', version: company.version }).expect(409);
+    await request(app).post('/api/v1/contacts').set('Authorization', otherTeam)
+      .send({ name: 'Out-of-scope creation', email: 'blocked@example.test', companyId: company.id }).expect(404);
+
+    const { data: contact } = (await request(app).post('/api/v1/contacts')
+      .set('Authorization', auth)
+      .send({ name: 'Linked fixture contact', email: 'linked@example.test', companyId: company.id }).expect(201)).body;
+    assert.equal(contact.companyName, 'Renamed fixture company');
+    await request(app).patch('/api/v1/contacts/' + contact.id).set('Authorization', auth)
+      .send({ designation: 'Buyer', version: contact.version }).expect(200);
+    const contactsUrl = '/api/v1/contacts?companyId=' + company.id;
+    const ownContacts = (await request(app).get(contactsUrl).set('Authorization', auth).expect(200)).body.data;
+    assert.deepEqual(ownContacts.map((c: { id: string }) => c.id), [contact.id]);
+    assert.equal(ownContacts[0].designation, 'Buyer');
+    const hiddenContacts = (await request(app).get(contactsUrl).set('Authorization', otherTeam).expect(200)).body.data;
+    assert.deepEqual(hiddenContacts, []);
+    const dealsUrl = '/api/v1/deals?companyId=' + company.id;
+    const emptyDeals = (await request(app).get(dealsUrl).set('Authorization', auth).expect(200)).body.data;
+    assert.deepEqual(emptyDeals, []);
+  });
+
   it('rotates password and CSRF atomically and rejects revoked and expired sessions', async () => {
     const email = 'mitu@salesdesk.com';
     const current = await loginAs(email);

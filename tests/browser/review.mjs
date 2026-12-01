@@ -172,17 +172,15 @@ try {
   }
   if (!baseline) {
     await page.goto(origin + '/import');
-    await page
-      .getByLabel('CSV or Excel file')
-      .setInputFiles({
-        name: 'review.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from(
-          'Name,,Company,Phone,Source\nImport fixture,,Review company,018' +
-            String(Date.now()).slice(-8) +
-            ',Other\nInvalid fixture,,Review company,invalid,Other',
-        ),
-      });
+    await page.getByLabel('CSV or Excel file').setInputFiles({
+      name: 'review.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'Name,,Company,Phone,Source\nImport fixture,,Review company,018' +
+          String(Date.now()).slice(-8) +
+          ',Other\nInvalid fixture,,Review company,invalid,Other',
+      ),
+    });
     await page.getByRole('button', { name: 'Preview rows' }).click();
     await page.getByRole('button', { name: 'Confirm import' }).click();
     await page.getByRole('button', { name: 'Refresh results' }).waitFor();
@@ -200,6 +198,38 @@ try {
     console.log('PASS mapped import with one valid and one failed row');
   }
   if (!baseline) {
+    await page.goto(origin + '/companies');
+    await page.getByRole('link', { name: 'Create company' }).click();
+    const companyName = 'Browser company ' + Date.now();
+    await page.getByLabel('Company name').fill(companyName);
+    await page.getByRole('button', { name: 'Save company' }).click();
+    await page.getByRole('heading', { name: companyName }).waitFor();
+    const companyPage = page.url();
+    await page.getByRole('link', { name: 'Edit company' }).click();
+    await page.getByLabel('Industry').fill('Infrastructure');
+    await page.getByRole('button', { name: 'Save company' }).click();
+    await page.getByText('Infrastructure', { exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Add contact' }).click();
+    const contactName = 'Browser contact ' + Date.now();
+    await page.getByLabel('Full name').fill(contactName);
+    await page
+      .getByLabel('Email')
+      .fill('contact-' + Date.now() + '@example.test');
+    await page.getByRole('button', { name: 'Save contact' }).click();
+    await page.getByRole('heading', { name: contactName }).waitFor();
+    await page.getByRole('link', { name: 'Edit contact' }).click();
+    await page.getByLabel('Job title').fill('Technology buyer');
+    await page.getByRole('button', { name: 'Save contact' }).click();
+    await page.getByText('Technology buyer', { exact: true }).waitFor();
+    await page.reload();
+    await page.getByText('Technology buyer', { exact: true }).waitFor();
+    await page.goto(companyPage);
+    await page.getByRole('link', { name: '1 contact', exact: true }).click();
+    await page.getByRole('link', { name: contactName }).waitFor();
+    console.log(
+      'PASS customer creation, edit, reload and company relationship',
+    );
+
     await page.goto(origin + '/tasks');
     await page.getByRole('button', { name: 'Create task' }).click();
     const taskTitle = 'Browser task ' + Date.now();
@@ -225,11 +255,15 @@ try {
     await page.getByRole('button', { name: 'Save meeting' }).click();
     const meeting = page.getByRole('listitem').filter({ hasText: title });
     await meeting.getByRole('button', { name: 'Log outcome' }).click();
-    await page.getByLabel('Meeting outcome').fill('Fixture follow-up confirmed');
+    await page
+      .getByLabel('Meeting outcome')
+      .fill('Fixture follow-up confirmed');
     await page.getByRole('button', { name: 'Save outcome' }).click();
     await page.reload();
     await meeting.getByText('Fixture follow-up confirmed').waitFor();
-    console.log('PASS task creation, completion and reopen, meeting creation and persisted outcome');
+    console.log(
+      'PASS task creation, completion and reopen, meeting creation and persisted outcome',
+    );
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'More', exact: true }).click();
@@ -241,15 +275,35 @@ try {
 
     await page.goto(origin + '/dashboard', { waitUntil: 'networkidle' });
     const resources = await page.evaluate(() =>
-      performance.getEntriesByType('resource').map(({ name }) => new URL(name).pathname)
+      performance
+        .getEntriesByType('resource')
+        .map(({ name }) => new URL(name).pathname),
     );
-    const js = [...new Set(resources.filter((name) => name.startsWith("/assets/") && name.endsWith(".js")))];
-    const gzipBytes = (await Promise.all(
-      js.map(async (name) => gzipSync(await fs.readFile(path.join(folder, name))).length)
-    )).reduce((total, size) => total + size, 0);
+    const js = [
+      ...new Set(
+        resources.filter(
+          (name) => name.startsWith('/assets/') && name.endsWith('.js'),
+        ),
+      ),
+    ];
+    const gzipBytes = (
+      await Promise.all(
+        js.map(
+          async (name) =>
+            gzipSync(await fs.readFile(path.join(folder, name))).length,
+        ),
+      )
+    ).reduce((total, size) => total + size, 0);
     const apiRequests = resources.filter((name) => name.startsWith('/api/v1/'));
     assert.ok(js.length > 0);
-    await fs.writeFile('.review/network.json', JSON.stringify({ route: '/dashboard', gzipBytes, js, apiRequests }, null, 2));
+    await fs.writeFile(
+      '.review/network.json',
+      JSON.stringify(
+        { route: '/dashboard', gzipBytes, js, apiRequests },
+        null,
+        2,
+      ),
+    );
   }
   const routes = baseline
     ? [

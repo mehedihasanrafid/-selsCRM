@@ -1,3 +1,4 @@
+import { CustomerEditor } from '../../features/contacts/CustomerEditor';
 import LiveTimeline from '../../features/activities/components/LiveTimeline';
 import { FormEvent, useState } from 'react';
 import {
@@ -17,6 +18,12 @@ interface Entry {
   name?: string;
   title?: string;
   companyName?: string;
+  companyId?: string;
+  designation?: string;
+  address?: string;
+  website?: string;
+  contactsCount?: number;
+  dealsCount?: number;
   industry?: string;
   phone?: string;
   email?: string;
@@ -30,23 +37,39 @@ function Listing({ kind }: { kind: Kind }) {
   const [params, set] = useSearchParams();
   const page = Math.max(1, Number(params.get('page')) || 1);
   const search = params.get('search') || '';
-  const { result, error } = useResource<Entry[]>(
-    '/' +
-      kind +
-      '?pageSize=25&page=' +
-      page +
-      '&search=' +
-      encodeURIComponent(search),
-  );
+  const companyId = params.get('companyId') || '';
+  const filter: Record<string, string> = companyId ? { companyId } : {};
+  const query = new URLSearchParams({
+    ...filter,
+    search,
+    pageSize: '25',
+    page: String(page),
+  });
+  const { result, error } = useResource<Entry[]>('/' + kind + '?' + query);
   return (
     <>
-      <h1>{names[kind]}</h1>
+      <div className="heading">
+        <h1>{names[kind]}</h1>
+        {kind !== 'deals' && (
+          <Link className="primary button" to={'new?' + params}>
+            Create {kind === 'contacts' ? 'contact' : 'company'}
+          </Link>
+        )}
+      </div>
+      {companyId && (
+        <p>
+          <Link to={'/companies/' + encodeURIComponent(companyId)}>
+            ← Company details
+          </Link>
+        </p>
+      )}
       <section className="panel">
         <form
           className="actions"
           onSubmit={(e) => {
             e.preventDefault();
             set({
+              ...filter,
               search: String(new FormData(e.currentTarget).get('q') || ''),
             });
           }}
@@ -62,6 +85,7 @@ function Listing({ kind }: { kind: Kind }) {
         ) : (
           <>
             <p className="subtle">{result.meta.total} records</p>
+            {!result.data.length && <p>No matching records.</p>}
             <ul className="rows">
               {result.data.map((r) => (
                 <li key={r.id}>
@@ -79,14 +103,18 @@ function Listing({ kind }: { kind: Kind }) {
             <div className="pager">
               <button
                 disabled={page <= 1}
-                onClick={() => set({ search, page: String(page - 1) })}
+                onClick={() =>
+                  set({ ...filter, search, page: String(page - 1) })
+                }
               >
                 Previous
               </button>
               <span>Page {page}</span>
               <button
                 disabled={page >= result.meta.totalPages}
-                onClick={() => set({ search, page: String(page + 1) })}
+                onClick={() =>
+                  set({ ...filter, search, page: String(page + 1) })
+                }
               >
                 Next
               </button>
@@ -217,7 +245,14 @@ function Record({ kind, user }: { kind: Kind; user: User }) {
   return (
     <>
       <Link to={'/' + kind + '?' + params}>← {names[kind]}</Link>
-      <h1>{r.name || r.title}</h1>
+      <div className="heading">
+        <h1>{r.name || r.title}</h1>
+        {kind !== 'deals' && (
+          <Link className="button" to={'edit?' + params}>
+            Edit {kind === 'contacts' ? 'contact' : 'company'}
+          </Link>
+        )}
+      </div>
       <section className="panel">
         <h2>Record details</h2>
         <dl>
@@ -225,6 +260,9 @@ function Record({ kind, user }: { kind: Kind; user: User }) {
             Owner: r.ownerName,
             Company: r.companyName,
             Industry: r.industry,
+            Address: r.address,
+            Website: r.website,
+            'Job title': r.designation,
             Phone: r.phone,
             Email: r.email,
             'Value (BDT)': r.valueDecimal,
@@ -241,6 +279,29 @@ function Record({ kind, user }: { kind: Kind; user: User }) {
             ))}
         </dl>
       </section>
+      {kind === 'contacts' && r.companyId && (
+        <p>
+          <Link to={'/companies/' + encodeURIComponent(r.companyId)}>
+            View company
+          </Link>
+        </p>
+      )}
+      {kind === 'companies' && (
+        <section className="panel">
+          <h2>Related records</h2>
+          <div className="actions">
+            <Link to={'/contacts?companyId=' + encodeURIComponent(r.id)}>
+              {r.contactsCount} {r.contactsCount === 1 ? 'contact' : 'contacts'}
+            </Link>
+            <Link to={'/deals?companyId=' + encodeURIComponent(r.id)}>
+              {r.dealsCount} {r.dealsCount === 1 ? 'deal' : 'deals'}
+            </Link>
+            <Link to={'/contacts/new?companyId=' + encodeURIComponent(r.id)}>
+              Add contact
+            </Link>
+          </div>
+        </section>
+      )}
       {kind === 'deals' && (
         <>
           <Transition
@@ -284,6 +345,12 @@ export default function Directory({ kind, user }: { kind: Kind; user: User }) {
   return (
     <Routes>
       <Route index element={<Listing kind={kind} />} />
+      {kind !== 'deals' && (
+        <>
+          <Route path="new" element={<CustomerEditor kind={kind} />} />
+          <Route path=":id/edit" element={<CustomerEditor kind={kind} />} />
+        </>
+      )}
       <Route path=":id" element={<Record kind={kind} user={user} />} />
     </Routes>
   );
