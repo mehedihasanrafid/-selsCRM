@@ -526,13 +526,23 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
       .send({ version: lostOk.body.data.version, stageId: 'stage-proposal' });
     assert.equal(mgrReopen.status, 403);
 
-    // Admin can reopen the closed deal -> 200
-    const adminReopen = await request(app)
+    const reopen = (reopenReason?: string) => request(app)
       .post(`/api/v1/deals/${dealId}/stage`)
       .set('Authorization', `Bearer ${adminSession.token}`)
-      .send({ version: lostOk.body.data.version, stageId: 'stage-proposal' });
-    assert.equal(adminReopen.status, 200);
-    assert.equal(adminReopen.body.data.stageId, 'stage-proposal');
+      .send({ version: lostOk.body.data.version, stageId: 'stage-proposal', reopenReason });
+    await reopen().expect(422);
+    const reopened = (await reopen('Buyer restarted procurement').expect(200)).body.data;
+    assert.equal(reopened.stageId, 'stage-proposal');
+    assert.equal(reopened.closedAt, undefined);
+    assert.equal(reopened.stageHistory.at(-1).isReopen, true);
+    assert.equal(reopened.stageHistory.at(-1).reason, 'Buyer restarted procurement');
+    const [audit] = await queryRows<{ changes_json: any }>(getPool(),
+      "SELECT changes_json FROM audit_logs WHERE entity_id = ? AND action = 'reopen'", [dealId]);
+    const changes = typeof audit.changes_json === 'string' ? JSON.parse(audit.changes_json) : audit.changes_json;
+    assert.equal(new Date(changes.closedAt.old).toISOString(), lostOk.body.data.closedAt);
+    assert.equal(changes.closedAt.new, null);
+    await reopen('Duplicate reopen').expect(409);
+
   });
 
   it('11. Supports custom pipelines and prevents deleting an in-use stage without migrateToStageId', async () => {

@@ -143,6 +143,12 @@ function Transition({
   const pipeline = result.data.find((p) => p.id === deal.pipelineId);
   const current = pipeline?.stages.find((s) => s.id === deal.stageId);
   const target = pipeline?.stages.find((s) => s.id === stage);
+  const reopening = Boolean(
+    (current?.isWon || current?.isLost) &&
+    target &&
+    !target.isWon &&
+    !target.isLost,
+  );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     busy(true);
@@ -184,6 +190,12 @@ function Transition({
                   ))}
                 </select>
               </label>
+              {reopening && (
+                <label>
+                  Reason for reopening
+                  <input name="reopenReason" required maxLength={191} />
+                </label>
+              )}
               {target?.isLost && (
                 <label>
                   Loss reason
@@ -220,9 +232,11 @@ function Transition({
               >
                 {saving
                   ? 'Saving…'
-                  : target?.isLost || target?.isWon
-                    ? 'Confirm close'
-                    : 'Move deal'}
+                  : reopening
+                    ? 'Reopen deal'
+                    : target?.isLost || target?.isWon
+                      ? 'Confirm close'
+                      : 'Move deal'}
               </button>
             </div>
             {failure && <p role="alert">{failure}</p>}
@@ -315,7 +329,10 @@ function Record({ kind, user }: { kind: Kind; user: User }) {
             <ul className="rows">
               {r.stageHistory?.map((s, i) => (
                 <li key={i}>
-                  <strong>{s.stageName}</strong>
+                  <div>
+                    <strong>{s.stageName}</strong>
+                    {s.reason && <p>{s.reason}</p>}
+                  </div>
                   <span>
                     {new Date(s.changedAt).toLocaleString('en-GB', {
                       timeZone: 'Asia/Dhaka',

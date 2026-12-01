@@ -528,6 +528,18 @@ paths:
           name: id
           required: true
           schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stageId, version]
+              properties:
+                stageId: { type: string }
+                version: { type: integer }
+                lossReason: { type: string, description: Required when moving to a lost stage. }
+                reopenReason: { type: string, minLength: 1, maxLength: 191, description: Required when an admin moves a closed deal to an open stage. }
       responses:
         '200':
           description: Stage updated

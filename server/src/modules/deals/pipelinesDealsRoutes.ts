@@ -860,6 +860,7 @@ async function transitionOrUpdateDealInTx(
     ownerId?: string;
     stageId?: string;
     lossReason?: string;
+    reopenReason?: string;
     notes?: string;
     customFields?: Record<string, any>;
     version?: number;
@@ -976,6 +977,12 @@ async function transitionOrUpdateDealInTx(
     );
   }
 
+  const reopening = isReopeningOrMovingClosed && !isTargetWon && !isTargetLost;
+  const reopenReason = typeof updates.reopenReason === 'string' ? updates.reopenReason.trim() : '';
+  if (reopening && (!reopenReason || reopenReason.length > 191)) {
+    throw AppError.validation('Enter a reason for reopening the deal.', { reopenReason: 'Provide 1–191 characters.' });
+  }
+
   const resolvedLossReason = isTargetLost
     ? updates.lossReason ?? existing.loss_reason
     : null;
@@ -1066,7 +1073,7 @@ async function transitionOrUpdateDealInTx(
   }
 
   if (stageChanged) {
-    const isReopenFlag = wasClosed && !isTargetWon && !isTargetLost ? 1 : 0;
+    const isReopenFlag = reopening ? 1 : 0;
     const toStageDisplay = isTargetLost
       ? `${targetStage.name} (${resolvedLossReason})`
       : targetStage.name;
@@ -1085,7 +1092,7 @@ async function transitionOrUpdateDealInTx(
         toStageDisplay,
         actor.user.id,
         actor.user.name,
-        isTargetLost ? resolvedLossReason : isReopenFlag ? 'Admin reopened closed deal' : null,
+        isTargetLost ? resolvedLossReason : reopening ? reopenReason : null,
         isReopenFlag,
       ]
     );
@@ -1100,7 +1107,7 @@ async function transitionOrUpdateDealInTx(
         isReopenFlag
           ? `Deal Reopened: ${nextTitle}`
           : `Deal stage changed to ${toStageDisplay}`,
-        `${existing.current_stage_name} → ${toStageDisplay} (৳ ${nextValDec}) by ${actor.user.name}`,
+        `${existing.current_stage_name} → ${toStageDisplay}`,
         actor.user.id,
         actor.user.name,
         dealId,
@@ -1119,6 +1126,13 @@ async function transitionOrUpdateDealInTx(
       fieldChanged: 'stage',
       oldValue: existing.current_stage_name,
       newValue: toStageDisplay,
+      changes: isReopeningOrMovingClosed ? {
+        closedAt: { old: existing.closed_at, new: nextClosedAt },
+        closedValueBDT: { old: existing.closed_value_bdt, new: nextClosedValueBdt },
+        closedOwnerId: { old: existing.closed_owner_id, new: nextClosedOwnerId },
+        closedTeamId: { old: existing.closed_team_id, new: nextClosedTeamId },
+        ...(reopening ? { reopenReason: { old: null, new: reopenReason } } : {}),
+      } : undefined,
       requestId,
     });
 
@@ -1210,7 +1224,7 @@ pipelinesDealsRouter.post('/deals/:id/stage', requireAuth, async (req, res, next
         conn,
         actor,
         dealId,
-        { stageId, lossReason, version: suppliedVersion },
+        { stageId, lossReason, reopenReason: req.body?.reopenReason, version: suppliedVersion },
         req.requestId
       )
     );

@@ -153,6 +153,8 @@ export interface Deal {
     stageName: string;
     changedAt: string;
     changedBy: string;
+    reason?: string;
+    isReopen?: boolean;
   }[];
   version?: number;
 }

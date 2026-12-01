@@ -157,8 +157,23 @@ try {
     await page.getByText('Closed at', { exact: true }).waitFor();
     await page.reload();
     await page.getByText('Closed at', { exact: true }).waitFor();
+    const openStage = pipelines
+      .flatMap((p) => p.stages)
+      .find((s) => !s.isLost && !s.isWon && options.includes(s.id));
+    assert.ok(openStage);
+    await page.getByLabel('Move to stage').selectOption(openStage.id);
+    await page
+      .getByLabel('Reason for reopening')
+      .fill('Review fixture reopened');
+    await page
+      .getByRole('button', { name: 'Reopen deal', exact: true })
+      .click();
+    await page.getByText('Review fixture reopened', { exact: true }).waitFor();
+    await page.reload();
+    await page.getByText('Review fixture reopened', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Closed at', { exact: true }).count(), 0);
     console.log(
-      'PASS invalid/valid login, restored session, page 6, lead create/edit/reload, conversion, deal close/reload',
+      'PASS invalid/valid login, restored session, page 6, lead create/edit/reload, conversion, deal close/reopen/reload',
     );
   }
   if (!baseline) {
