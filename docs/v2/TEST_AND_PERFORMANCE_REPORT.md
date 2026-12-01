@@ -5,9 +5,10 @@ Evidence from 1 December 2026. Linux x86_64, Node 24.17.0, npm 11.13.0, MySQL 8.
 | Command | Status | Result |
 |---|---|---|
 | `npm ci` at root and in `server` | PASS | Both locked installs usable. |
-| `npm test` and `npm run build` at root | PASS | Six passing files. Node with test isolation disabled reported 38 individual passes. API and demo builds passed. |
+| `npm test` and `npm run build` at root | PASS | Six passing files (38 individual passes). Both API and demo production builds passed after connecting live charts, Deals Kanban/quotations, attachments, contact merge, org chart, and admin workspaces. |
 | `npm run typecheck` and `npm run build` in `server` | PASS | Type check and API/worker artifacts. |
 | `bash server/scripts/disposable-test.sh test` | PASS | 23 HTTP integration tests cover role scope, conversion, concurrency, work, import/export, file policies, reminders and account lifecycle. |
+| Live preview cross-role endpoint smoke (`127.0.0.1:4001` & `5173`) | PASS | Verified all 11 newly wired live endpoints (`/reports`, `/activities`, `/users`, `/teams`, `/targets`, `/pipelines`, `/custom-fields`, `/automations`, `/audit`, `/trash`, `/settings`), executive 403 rejection on admin endpoints, and HTTP 200 frontend serving. |
 | Disposable DB guard probe | PASS | Rejected an unrelated DB name before any connection. |
 | `bash server/scripts/disposable-test.sh smoke` | PASS | Built API readiness and OpenAPI, worker liveness, graceful stop against a disposable fixture in production mode. |
 | `bash server/scripts/disposable-test.sh restore` | PASS | Five table checksums and attachment directory equivalence. |

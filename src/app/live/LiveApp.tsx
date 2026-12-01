@@ -9,20 +9,28 @@ import {
   useLocation,
 } from 'react-router-dom';
 import {
+  Activity,
   BriefcaseBusiness,
   CalendarDays,
   ChevronLeft,
+  FileClock,
+  GitBranch,
   ListChecks,
   Menu,
   LayoutDashboard,
   Moon,
+  Settings,
+  Shield,
+  SlidersHorizontal,
   Sun,
+  Trash2,
   Users,
   Building2,
   Contact,
   BarChart3,
   Handshake,
   Bell,
+  Zap,
 } from 'lucide-react';
 import {
   apiRequest,
@@ -53,19 +61,66 @@ const Meetings = lazy(
 const ImportRecords = lazy(
   () => import('../../features/import-export/pages/LiveImport'),
 );
+const Activities = lazy(
+  () => import('../../features/activities/pages/LiveActivities'),
+);
+const UsersTeams = lazy(
+  () => import('../../features/users-teams/pages/LiveUsersTeams'),
+);
+const Pipelines = lazy(
+  () => import('../../features/pipelines/pages/LivePipelines'),
+);
+const CustomFields = lazy(
+  () => import('../../features/custom-fields/pages/LiveCustomFields'),
+);
+const AuditLog = lazy(() =>
+  import('../../features/settings/pages/LiveAdminHub').then((m) => ({
+    default: m.LiveAuditLog,
+  })),
+);
+const Trash = lazy(() =>
+  import('../../features/settings/pages/LiveAdminHub').then((m) => ({
+    default: m.LiveTrash,
+  })),
+);
+const Automations = lazy(() =>
+  import('../../features/settings/pages/LiveAdminHub').then((m) => ({
+    default: m.LiveAutomations,
+  })),
+);
+const SettingsPage = lazy(() =>
+  import('../../features/settings/pages/LiveAdminHub').then((m) => ({
+    default: m.LiveSettings,
+  })),
+);
 type Session = { user: User; csrfToken: string };
-const navigation = [
-  { path: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-  { path: '/my-day', label: 'My Day', icon: CalendarDays },
-  { path: '/leads', label: 'Leads', icon: Users },
-  { path: '/contacts', label: 'Contacts', icon: Contact },
-  { path: '/companies', label: 'Companies', icon: Building2 },
-  { path: '/deals', label: 'Deals', icon: Handshake },
-  { path: '/reports', label: 'Reports', icon: BarChart3 },
-  { path: '/tasks', label: 'Tasks', icon: ListChecks },
-  { path: '/meetings', label: 'Meetings', icon: CalendarDays },
-  { path: '/notifications', label: 'Notifications', icon: Bell },
-  { path: '/import', label: 'Imports', icon: BriefcaseBusiness },
+type NavItem = {
+  path: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  section: 'Workspace' | 'CRM' | 'Administration';
+  adminOnly?: boolean;
+};
+const navigation: NavItem[] = [
+  { path: '/dashboard', label: 'Overview', icon: LayoutDashboard, section: 'Workspace' },
+  { path: '/my-day', label: 'My Day', icon: CalendarDays, section: 'Workspace' },
+  { path: '/tasks', label: 'Tasks', icon: ListChecks, section: 'Workspace' },
+  { path: '/meetings', label: 'Meetings', icon: CalendarDays, section: 'Workspace' },
+  { path: '/activities', label: 'Activities', icon: Activity, section: 'Workspace' },
+  { path: '/notifications', label: 'Notifications', icon: Bell, section: 'Workspace' },
+  { path: '/leads', label: 'Leads', icon: Users, section: 'CRM' },
+  { path: '/contacts', label: 'Contacts', icon: Contact, section: 'CRM' },
+  { path: '/companies', label: 'Companies', icon: Building2, section: 'CRM' },
+  { path: '/deals', label: 'Deals', icon: Handshake, section: 'CRM' },
+  { path: '/reports', label: 'Reports', icon: BarChart3, section: 'CRM' },
+  { path: '/import', label: 'Imports', icon: BriefcaseBusiness, section: 'CRM' },
+  { path: '/users', label: 'Users & Teams', icon: Shield, section: 'Administration' },
+  { path: '/pipelines', label: 'Pipelines', icon: GitBranch, section: 'Administration' },
+  { path: '/custom-fields', label: 'Custom Fields', icon: SlidersHorizontal, section: 'Administration' },
+  { path: '/automations', label: 'Automations', icon: Zap, section: 'Administration' },
+  { path: '/audit', label: 'Audit Log', icon: FileClock, section: 'Administration', adminOnly: true },
+  { path: '/trash', label: 'Trash', icon: Trash2, section: 'Administration', adminOnly: true },
+  { path: '/settings', label: 'Settings', icon: Settings, section: 'Administration' },
 ];
 
 function Login({ accept }: { accept: (session: Session) => void }) {
@@ -263,12 +318,23 @@ function Workspace() {
           <span>SalesDesk</span>
         </Link>
         <nav className="desktop-workspace" aria-label="Workspace">
-          {navigation.map(({ path, label, icon: Icon }) => (
-            <NavLink title={label} key={path} to={path}>
-              <Icon size={19} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {(['Workspace', 'CRM', 'Administration'] as const).map((sec) => {
+            const items = navigation.filter(
+              (n) => n.section === sec && (!n.adminOnly || user.role === 'admin'),
+            );
+            if (!items.length) return null;
+            return (
+              <div key={sec}>
+                <div className="nav-section">{sec}</div>
+                {items.map(({ path, label, icon: Icon }) => (
+                  <NavLink title={label} key={path} to={path}>
+                    <Icon size={18} />
+                    <span>{label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
         </nav>
         <nav className="mobile-workspace" aria-label="Mobile workspace">
           {['/my-day', '/leads', '/deals', '/tasks'].map((url) => {
@@ -290,11 +356,13 @@ function Workspace() {
           title="Workspace navigation"
         >
           <nav className="mobile-menu">
-            {navigation.map((n) => (
-              <NavLink key={n.path} to={n.path} onClick={() => showMore(false)}>
-                {n.label}
-              </NavLink>
-            ))}
+            {navigation
+              .filter((n) => !n.adminOnly || user.role === 'admin')
+              .map((n) => (
+                <NavLink key={n.path} to={n.path} onClick={() => showMore(false)}>
+                  {n.label}
+                </NavLink>
+              ))}
           </nav>
         </Modal>
         <button
@@ -339,6 +407,14 @@ function Workspace() {
             <Route path="/import" element={<ImportRecords />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/my-day" element={<Day />} />
+            <Route path="/activities" element={<Activities />} />
+            <Route path="/users" element={<UsersTeams user={user} />} />
+            <Route path="/pipelines" element={<Pipelines user={user} />} />
+            <Route path="/custom-fields" element={<CustomFields user={user} />} />
+            <Route path="/automations" element={<Automations user={user} />} />
+            <Route path="/audit" element={<AuditLog user={user} />} />
+            <Route path="/trash" element={<Trash user={user} />} />
+            <Route path="/settings" element={<SettingsPage user={user} />} />
             <Route path="/leads/*" element={<Leads user={user} />} />
             <Route path="/deals/*" element={<Deals user={user} />} />
             {(['contacts', 'companies'] as const).map((kind) => (
