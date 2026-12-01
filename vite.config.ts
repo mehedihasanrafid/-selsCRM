@@ -12,6 +12,7 @@ export default defineConfig({
   },
   server: {
     port: 3000,
-    host: true,
+    host: '127.0.0.1',
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**', '**/.review/**', '**/.aws/**', '**/failed_rows_*.csv'] },
   },
 });

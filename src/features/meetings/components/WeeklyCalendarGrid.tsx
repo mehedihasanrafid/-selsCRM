@@ -1,14 +1,7 @@
+import { dhakaDateKey, shiftDate, formatDateKey, clockTime } from '../../../shared/utils/dates';
 import React from 'react';
 import { Card } from '../../../shared/ui';
 import { Meeting } from '../../../types';
-
-export const WEEK_DAYS = [
-  { date: '2026-11-16', label: 'Mon, Nov 16' },
-  { date: '2026-11-17', label: 'Tue, Nov 17' },
-  { date: '2026-11-18', label: 'Wed, Nov 18 (Today)' },
-  { date: '2026-11-19', label: 'Thu, Nov 19' },
-  { date: '2026-11-20', label: 'Fri, Nov 20' },
-];
 
 export const TIME_SLOTS = [
   '09:00 AM',
@@ -31,18 +24,26 @@ export const WeeklyCalendarGrid: React.FC<WeeklyCalendarGridProps> = ({
   onBookSlot,
   onSelectMeetingForOutcome,
 }) => {
+  const today = dhakaDateKey(new Date());
+  const [week, setWeek] = React.useState(() => shiftDate(today, -new Date(today + 'T00:00:00Z').getUTCDay()));
+  const days = Array.from({ length: 7 }, (_, offset) => {
+    const date = shiftDate(week, offset);
+    return { date, label: formatDateKey(date, {weekday:'short',month:'short',day:'numeric'}) };
+  });
   return (
     <Card noPadding className="overflow-x-auto">
+      <div className="flex items-center justify-between gap-3 p-3"><button onClick={() => setWeek(shiftDate(week,-7))}>Previous week</button>
+        <span>{days[0].label} – {days[6].label}</span><button onClick={() => setWeek(shiftDate(week,7))}>Next week</button></div>
       <div className="min-w-[850px]">
-        <div className="grid grid-cols-6 border-b border-[#DCE1EE] bg-[#F6F7FC] text-xs font-bold text-[#18213D]">
+        <div className="grid grid-cols-8 border-b border-[#DCE1EE] bg-[#F6F7FC] text-xs font-bold text-[#18213D]">
           <div className="p-3 border-r border-[#DCE1EE] text-[#667085]">
             Time (Asia/Dhaka)
           </div>
-          {WEEK_DAYS.map((d) => (
+          {days.map((d) => (
             <div
               key={d.date}
               className={`p-3 border-r border-[#DCE1EE] last:border-r-0 ${
-                d.date === '2026-11-18' ? 'text-[#6558DC] bg-[#6558DC]/5' : ''
+                d.date === today ? 'text-[#6558DC] bg-[#6558DC]/5' : ''
               }`}
             >
               {d.label}
@@ -52,17 +53,17 @@ export const WeeklyCalendarGrid: React.FC<WeeklyCalendarGridProps> = ({
 
         <div className="divide-y divide-[#DCE1EE] text-xs">
           {TIME_SLOTS.map((slot) => {
-            const slotHourPrefix = slot.slice(0, 2);
+            const slotHourPrefix = clockTime(slot).slice(0, 2);
             return (
-              <div key={slot} className="grid grid-cols-6 min-h-[76px]">
+              <div key={slot} className="grid grid-cols-8 min-h-[76px]">
                 <div className="p-3 border-r border-[#DCE1EE] font-mono text-[11px] text-[#667085] bg-[#F6F7FC]/40">
                   {slot}
                 </div>
-                {WEEK_DAYS.map((day) => {
+                {days.map((day) => {
                   const cellMeetings = visibleMeetings.filter(
                     (m) =>
                       m.date === day.date &&
-                      m.startTime.slice(0, 2) === slotHourPrefix
+                      clockTime(m.startTime).slice(0, 2) === slotHourPrefix
                   );
                   return (
                     <div

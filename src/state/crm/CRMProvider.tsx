@@ -57,73 +57,70 @@ import { createTaskMeetingActivityActions } from './actions/taskMeetingActivityA
 import { createAdminActions } from './actions/adminActions';
 import { useNow } from '../../shared/hooks/useNow';
 import { taskStatus } from '../../shared/utils/dates';
-import { CRM_DATA_MODE, apiRequest, setAuthTokens } from '../../services/api/apiClient';
 
 export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const now = useNow();
-  const isApiMode = CRM_DATA_MODE === 'api';
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
   // Default to 'all' in demo mode, or 'role_strict' in API mode
   const [scopeMode, setScopeMode] = useState<'all' | 'role_strict'>(
-    isApiMode ? 'role_strict' : 'all'
+    'all'
   );
   const [currentUser, setCurrentUser] = useState<User>(() =>
     loadFromStorage('currentUser', SEED_USERS[0])
   );
   const [users, setUsers] = useState<User[]>(() =>
-    isApiMode ? [] : loadFromStorage('users', SEED_USERS)
+    loadFromStorage('users', SEED_USERS)
   );
   const [teams, setTeams] = useState<Team[]>(() =>
-    isApiMode ? [] : loadFromStorage('teams', SEED_TEAMS)
+    loadFromStorage('teams', SEED_TEAMS)
   );
   const [pipelines, setPipelines] = useState<Pipeline[]>(() =>
-    isApiMode ? SEED_PIPELINES : loadFromStorage('pipelines', SEED_PIPELINES)
+    loadFromStorage('pipelines', SEED_PIPELINES)
   );
   const [leads, setLeads] = useState<Lead[]>(() =>
-    isApiMode ? [] : loadFromStorage('leads', SEED_LEADS)
+    loadFromStorage('leads', SEED_LEADS)
   );
   const [contacts, setContacts] = useState<Contact[]>(() =>
-    isApiMode ? [] : loadFromStorage('contacts', SEED_CONTACTS)
+    loadFromStorage('contacts', SEED_CONTACTS)
   );
   const [companies, setCompanies] = useState<Company[]>(() =>
-    isApiMode ? [] : loadFromStorage('companies', SEED_COMPANIES)
+    loadFromStorage('companies', SEED_COMPANIES)
   );
   const [deals, setDeals] = useState<Deal[]>(() =>
-    isApiMode ? [] : loadFromStorage('deals', SEED_DEALS)
+    loadFromStorage('deals', SEED_DEALS)
   );
   const [tasks, setTasks] = useState<Task[]>(() =>
-    isApiMode ? [] : loadFromStorage('tasks', SEED_TASKS)
+    loadFromStorage('tasks', SEED_TASKS)
   );
   const [meetings, setMeetings] = useState<Meeting[]>(() =>
-    isApiMode ? [] : loadFromStorage('meetings', SEED_MEETINGS)
+    loadFromStorage('meetings', SEED_MEETINGS)
   );
   const [activities, setActivities] = useState<Activity[]>(() =>
-    isApiMode ? [] : loadFromStorage('activities', SEED_ACTIVITIES)
+    loadFromStorage('activities', SEED_ACTIVITIES)
   );
   const [attachments, setAttachments] = useState<Attachment[]>(() =>
-    isApiMode ? [] : loadFromStorage('attachments', SEED_ATTACHMENTS)
+    loadFromStorage('attachments', SEED_ATTACHMENTS)
   );
   const [customFields, setCustomFields] = useState<CustomField[]>(() =>
-    isApiMode ? [] : loadFromStorage('customFields', SEED_CUSTOM_FIELDS)
+    loadFromStorage('customFields', SEED_CUSTOM_FIELDS)
   );
   const [automations, setAutomations] = useState<AutomationRule[]>(() =>
-    isApiMode ? [] : loadFromStorage('automations', SEED_AUTOMATIONS)
+    loadFromStorage('automations', SEED_AUTOMATIONS)
   );
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(() =>
-    isApiMode ? [] : loadFromStorage('auditLogs', SEED_AUDIT_LOGS)
+    loadFromStorage('auditLogs', SEED_AUDIT_LOGS)
   );
   const [trashItems, setTrashItems] = useState<TrashItem[]>(() =>
-    isApiMode ? [] : loadFromStorage('trashItems', INITIAL_TRASH_ITEMS)
+    loadFromStorage('trashItems', INITIAL_TRASH_ITEMS)
   );
-  const [importJobs, setImportJobs] = useState<ImportJob[]>(isApiMode ? [] : INITIAL_IMPORT_JOBS);
+  const [importJobs, setImportJobs] = useState<ImportJob[]>(INITIAL_IMPORT_JOBS);
   const [notifications, setNotifications] = useState<Notification[]>(
-    isApiMode ? [] : INITIAL_NOTIFICATIONS
+    INITIAL_NOTIFICATIONS
   );
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   // Persist changes to localStorage in demo mode
   useEffect(() => {
-    if (isApiMode) return;
     saveCRMStateToStorage({
       leads,
       deals,
@@ -139,7 +136,6 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       trashItems,
     });
   }, [
-    isApiMode,
     leads,
     deals,
     contacts,
@@ -153,73 +149,6 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     customFields,
     trashItems,
   ]);
-
-  // Bootstrap from real backend API when VITE_CRM_DATA_MODE=api
-  useEffect(() => {
-    if (!isApiMode || !isAuthenticated) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const [
-          meRes,
-          usersRes,
-          teamsRes,
-          pipesRes,
-          leadsRes,
-          contactsRes,
-          companiesRes,
-          dealsRes,
-          tasksRes,
-          meetingsRes,
-          activitiesRes,
-          cfRes,
-          notifRes,
-        ] = await Promise.all([
-          apiRequest<User>('/auth/me'),
-          apiRequest<User[]>('/users'),
-          apiRequest<Team[]>('/teams'),
-          apiRequest<Pipeline[]>('/pipelines'),
-          apiRequest<Lead[]>('/leads?pageSize=100'),
-          apiRequest<Contact[]>('/contacts?pageSize=100'),
-          apiRequest<Company[]>('/companies?pageSize=100'),
-          apiRequest<Deal[]>('/deals?pageSize=100'),
-          apiRequest<Task[]>('/tasks'),
-          apiRequest<Meeting[]>('/meetings'),
-          apiRequest<Activity[]>('/activities'),
-          apiRequest<CustomField[]>('/custom-fields'),
-          apiRequest<Notification[]>('/notifications'),
-        ]);
-        if (cancelled) return;
-        if (meRes.data) setCurrentUser(meRes.data);
-        setUsers(usersRes.data || []);
-        setTeams(teamsRes.data || []);
-        if (pipesRes.data?.length) setPipelines(pipesRes.data);
-        setLeads(leadsRes.data || []);
-        setContacts(contactsRes.data || []);
-        setCompanies(companiesRes.data || []);
-        setDeals(dealsRes.data || []);
-        setTasks(tasksRes.data || []);
-        setMeetings(meetingsRes.data || []);
-        setActivities(activitiesRes.data || []);
-        setCustomFields(cfRes.data || []);
-        setNotifications(notifRes.data || []);
-      } catch (err: any) {
-        if (!cancelled) {
-          setToasts((prev) => [
-            ...prev,
-            {
-              id: `toast-api-err-${Date.now()}`,
-              message: err?.message || 'Failed to load data from SalesDesk CRM API',
-              type: 'error',
-            },
-          ]);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isApiMode, isAuthenticated]);
 
   const showToast = (message: string, type: ToastItem['type'] = 'success') => {
     const id = `toast-${Date.now()}-${Math.random()}`;

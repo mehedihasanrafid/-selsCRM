@@ -4,26 +4,22 @@
  * CSRF token propagation, request IDs, and structured API error parsing.
  */
 
-const rawMode = (import.meta as any).env?.VITE_CRM_DATA_MODE;
-const isProd = Boolean((import.meta as any).env?.PROD);
-
-export const CRM_DATA_MODE: 'api' | 'demo' =
-  rawMode === 'api' ? 'api' : rawMode === 'demo' ? 'demo' : isProd ? 'api' : 'demo';
-
-export const API_BASE_URL: string =
-  (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:4001/api/v1';
+export const CRM_DATA_MODE = import.meta.env.VITE_CRM_DATA_MODE === 'demo' ? 'demo' : 'api';
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
 let csrfTokenMemory = '';
-let sessionTokenMemory = '';
+export function setCsrfToken(token: string) { csrfTokenMemory = token; }
 
-export function setAuthTokens(params: { csrfToken?: string; sessionToken?: string }) {
-  if (params.csrfToken !== undefined) csrfTokenMemory = params.csrfToken;
-  if (params.sessionToken !== undefined) sessionTokenMemory = params.sessionToken;
-}
-
-export function clearAuthTokens() {
-  csrfTokenMemory = '';
-  sessionTokenMemory = '';
+export function apiEndpoint(path: string) {
+  const base = new URL(API_BASE_URL, location.origin);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
+  if ((base.protocol !== 'https:' && !(base.protocol === 'http:' && local)) ||
+      base.username || base.password || base.search || base.hash) throw new Error('Invalid SalesDesk API configuration.');
+  if (!/^\/(?!\/)/.test(path) || path.includes('\\')) throw new Error('Invalid API path.');
+  const prefix = base.pathname.replace(/\/$/, '') + '/';
+  const url = new URL(prefix + path.slice(1), base.origin);
+  if (url.origin !== base.origin || !url.pathname.startsWith(prefix)) throw new Error('Invalid API path.');
+  return url;
 }
 
 export class ApiClientError extends Error {
@@ -61,22 +57,17 @@ export async function apiRequest<T = any>(
   } = {}
 ): Promise<{ data: T; meta: Record<string, any> }> {
   const method = options.method || 'GET';
-  const url = path.startsWith('http')
-    ? path
-    : `${API_BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
+  const url = apiEndpoint(path);
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'X-Request-Id': crypto.randomUUID(),
     ...(options.headers || {}),
   };
 
   if (csrfTokenMemory && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     headers['x-csrf-token'] = csrfTokenMemory;
   }
-  if (sessionTokenMemory) {
-    headers['Authorization'] = `Bearer ${sessionTokenMemory}`;
-  }
-
   let bodyPayload: BodyInit | undefined;
   if (options.body !== undefined) {
     if (typeof FormData !== 'undefined' && options.body instanceof FormData) {
@@ -92,12 +83,17 @@ export async function apiRequest<T = any>(
     headers,
     body: bodyPayload,
     credentials: 'include',
+    cache: 'no-store',
+    redirect: 'error',
     signal: options.signal,
   });
 
   const json = await response.json().catch(() => null);
 
   if (!response.ok) {
+    if (response.status === 401 && path !== '/auth/login' && !options.signal?.aborted) {
+      window.dispatchEvent(new Event('salesdesk-session-expired'));
+    }
     const errObj = json?.error || {};
     throw new ApiClientError({
       statusCode: response.status,
@@ -109,8 +105,9 @@ export async function apiRequest<T = any>(
     });
   }
 
+  if (!json || !Object.hasOwnProperty.call(json, 'data')) throw new Error('The SalesDesk API returned an invalid response. Check the API configuration.');
   return {
-    data: json?.data as T,
+    data: json.data as T,
     meta: json?.meta || {},
   };
 }

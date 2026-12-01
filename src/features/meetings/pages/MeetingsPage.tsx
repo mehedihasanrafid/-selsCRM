@@ -1,3 +1,4 @@
+import { dhakaDateKey, clockTime } from '../../../shared/utils/dates';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Calendar, MapPin, Users } from 'lucide-react';
@@ -18,7 +19,7 @@ export const MeetingsPage: React.FC = () => {
   const [outcomeText, setOutcomeText] = useState('');
 
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState('2026-11-19');
+  const [date, setDate] = useState(() => dhakaDateKey(new Date()));
   const [startTime, setStartTime] = useState('03:00 PM');
   const [endTime, setEndTime] = useState('04:00 PM');
   const [location, setLocation] = useState('Client Office, Gulshan 2');
@@ -27,6 +28,7 @@ export const MeetingsPage: React.FC = () => {
 
   const handleCreateMeeting = (e: React.FormEvent) => {
     e.preventDefault();
+    if (clockTime(endTime) <= clockTime(startTime)) { window.alert('End time must be after the start time.'); return; }
     addMeeting({
       title,
       date,
