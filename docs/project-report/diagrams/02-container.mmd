@@ -1,0 +1,11 @@
+flowchart TB
+  Actor["Rep / manager / administrator"]
+  Actor --> Web["React SPA<br/>API mode"]
+  subgraph System["SalesDesk"]
+    Web -->|"HTTPS JSON and private downloads"| API["Express API<br/>/api/v1"]
+    API -->|"Queries, transactions, outbox writes"| DB[("MySQL 8")]
+    Worker["Standalone Node worker"] -->|"Lease, outbox and job status"| DB
+    API --> Store[("Private attachment storage")]
+    Demo["Separate demo build"] --> Browser[("Browser-local demo state")]
+  end
+  Worker --> Mail["SMTP or capture"]

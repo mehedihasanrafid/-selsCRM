@@ -1,0 +1,12 @@
+flowchart LR
+  Rep["Sales executive<br/>Own records and work"]
+  Manager["Sales manager<br/>Assigned and managed teams"]
+  Admin["Administrator<br/>Organization and governance"]
+  CRM["SalesDesk CRM V2<br/>Single-company B2B sales workspace"]
+  Form["External lead form<br/>Signed JSON sender"]
+  Mail["SMTP service or local mail capture"]
+  Rep -->|"Maintains sales activity"| CRM
+  Manager -->|"Reviews and assigns work"| CRM
+  Admin -->|"Manages access and lifecycle"| CRM
+  Form -->|"Submits lead capture"| CRM
+  CRM -->|"Sends configured notifications"| Mail

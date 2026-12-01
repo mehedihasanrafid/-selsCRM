@@ -1,0 +1,6 @@
+Branch feature/salesdesk-crm-v2
+HEAD d6c714aaefa7158b2b3aa17d74d62aed4df82465
+master d4fbe30485bfe4751a083651f6505654539eaffb
+## feature/salesdesk-crm-v2
+?? docs/project-report/
+Tracked changes, staged or unstaged: 0. Documentation files are uncommitted.

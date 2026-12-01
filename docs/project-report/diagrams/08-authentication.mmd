@@ -1,0 +1,21 @@
+sequenceDiagram
+  actor U as User
+  participant W as Live workspace
+  participant A as Express auth
+  participant D as MySQL
+  W->>A: GET auth/me with cookie if present
+  A->>D: Resolve session hash and current user
+  alt Valid session
+    A-->>W: User and CSRF
+  else Missing, expired or revoked
+    A-->>W: 401 and sign-in screen
+    U->>W: Submit credentials
+    W->>A: POST auth/login
+    A->>D: Verify account and insert session
+    A-->>W: HttpOnly cookie, user and CSRF
+  end
+  W->>A: Cookie and CSRF on protected mutation
+  A->>D: Check session and active actor
+  W->>A: POST auth/logout
+  A->>D: Revoke session
+  A-->>W: Clear cookie

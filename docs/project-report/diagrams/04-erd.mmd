@@ -1,0 +1,21 @@
+erDiagram
+  TEAMS ||--o{ USERS : membership
+  USERS ||--o{ USER_SESSIONS : authenticates
+  USERS ||--o{ MONTHLY_SALES_TARGETS : receives
+  USERS ||--o{ LEADS : owns
+  USERS ||--o{ COMPANIES : owns
+  USERS ||--o{ CONTACTS : owns
+  USERS ||--o{ DEALS : owns
+  CANONICAL_PERSONS ||--o{ IDENTITY_REGISTRY : keys
+  CANONICAL_PERSONS ||--o{ LEADS : identifies
+  CANONICAL_PERSONS ||--o{ CONTACTS : identifies
+  COMPANIES o|--o{ CONTACTS : company
+  COMPANIES o|--o{ DEALS : account
+  CONTACTS o|--o{ DEALS : contact
+  PIPELINES ||--o{ PIPELINE_STAGES : defines
+  PIPELINES ||--o{ DEALS : groups
+  PIPELINE_STAGES ||--o{ DEALS : current_stage
+  DEALS ||--o{ DEAL_STAGE_HISTORY : changes
+  CONTACTS o|--o{ LEADS : converted_contact
+  COMPANIES o|--o{ LEADS : converted_company
+  DEALS o|--o{ LEADS : converted_deal

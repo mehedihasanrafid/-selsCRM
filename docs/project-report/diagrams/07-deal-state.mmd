@@ -1,0 +1,13 @@
+stateDiagram-v2
+  direction LR
+  state "Open stage" as Open
+  state "Won stage" as Won
+  state "Lost stage" as Lost
+  [*] --> Open: Typical opportunity creation
+  Open --> Open: Move within pipeline
+  Open --> Won: Final value and actual close
+  Open --> Lost: Loss reason and actual close
+  Won --> Open: Admin with reopen reason
+  Lost --> Open: Admin with reopen reason
+  Won --> Lost: Admin and valid loss reason
+  Lost --> Won: Admin and final value

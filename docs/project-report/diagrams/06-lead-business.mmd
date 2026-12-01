@@ -1,0 +1,12 @@
+flowchart TB
+  Start(("Start")) --> Capture["Capture lead"]
+  Capture --> Identity{"Valid identity?"}
+  Identity -->|No| Correct["Correct or resolve duplicate"]
+  Correct --> Capture
+  Identity -->|Yes| Qualified{"Qualified?"}
+  Qualified -->|No| Nurture["Follow up or disqualify"]
+  Qualified -->|Yes| Customer["Link or create contact and company"]
+  Customer --> Create{"Create opportunity?"}
+  Create -->|Yes| Deal["Add configured deal"]
+  Create -->|No| Done(("Converted"))
+  Deal --> Done

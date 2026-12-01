@@ -1,0 +1,18 @@
+sequenceDiagram
+  actor W as Live lead detail
+  participant A as Leads API
+  participant D as MySQL transaction
+  W->>A: POST lead conversion
+  A->>D: Lock lead and check current owner
+  alt Lead already converted
+    D-->>A: Persisted conversion links
+    A-->>W: Existing conversion result
+  else Eligible qualified lead
+    A->>D: Validate links, version and identity
+    A->>D: Create or link contact and company
+    opt Opportunity requested
+      A->>D: Insert deal and history
+    end
+    A->>D: Set conversion links, write activity and audit, commit
+    A-->>W: Conversion result
+  end

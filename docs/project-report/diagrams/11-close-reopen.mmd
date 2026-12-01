@@ -1,0 +1,18 @@
+sequenceDiagram
+  actor W as Authorized user
+  participant A as Deals API
+  participant D as MySQL transaction
+  W->>A: Change stage with current version
+  A->>D: Lock deal and verify access and stage
+  alt Valid transition
+    alt Close won or lost
+      A->>D: Record close time, attribution and value
+    else Admin reopens with reason
+      A->>D: Clear current closure and retain prior facts in audit
+    end
+    A->>D: Record history, activity, audit and outbox, then commit
+    A-->>W: Updated deal and history
+  else Invalid, unauthorized or stale
+    D-->>A: Roll back
+    A-->>W: Domain error
+  end

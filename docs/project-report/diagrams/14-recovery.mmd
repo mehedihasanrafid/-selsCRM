@@ -1,0 +1,12 @@
+flowchart LR
+  subgraph Tested["Verified disposable fixture"]
+    direction TB
+    A["Dump database and archive storage"] --> B["Restore to alternate schema and directory"]
+    B --> C["Verify table checksums and storage bytes"]
+  end
+  subgraph Proposed["Proposed staging verification"]
+    direction TB
+    D["Rehearse secured restore and access"] --> E["Measure recovery time and data loss"]
+    E --> F["Approve rollback and recovery"]
+  end
+  Tested -.-> Proposed

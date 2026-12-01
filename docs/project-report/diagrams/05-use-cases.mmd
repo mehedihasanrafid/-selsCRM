@@ -1,0 +1,16 @@
+flowchart LR
+  E["«actor»<br/>Sales executive"]
+  M["«actor»<br/>Sales manager"]
+  A["«actor»<br/>Administrator"]
+  subgraph S["SalesDesk CRM use cases"]
+    Capture(["Capture and qualify lead"])
+    Convert(["Convert lead and manage opportunity"])
+    Daily(["Schedule task and record meeting outcome"])
+    Review(["Review scoped performance"])
+    Assign(["Reassign record / edit monthly target"])
+    Reopen(["Reopen deal with reason"])
+    Govern(["Govern users, audit and restore"])
+  end
+  E --- Capture & Convert & Daily & Review
+  M --- Review & Assign
+  A --- Assign & Reopen & Govern

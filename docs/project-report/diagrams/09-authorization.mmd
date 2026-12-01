@@ -1,0 +1,13 @@
+flowchart TD
+  R["Protected request"] --> S{"Valid active session?"}
+  S -->|No| U["401"]
+  S -->|Yes| C{"Cookie mutation with invalid CSRF?"}
+  C -->|Yes| F["403"]
+  C -->|No| A["Resolve role, owner scope and active assignees"]
+  A --> P{"Endpoint role allowed?"}
+  P -->|No| F
+  P -->|Yes| O{"Requested owner and any required parent in scope?"}
+  O -->|No, direct object| N["404 with generic detail"]
+  O -->|Yes| V["Validate fields, links and version"]
+  A --> L["List, report or search applies scoped query"]
+  V --> X["Execute or return domain error"]

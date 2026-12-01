@@ -1,0 +1,101 @@
+{
+  "revision": "d6c714aaefa7158b2b3aa17d74d62aed4df82465",
+  "runtimeEvidence": "Preserved V2 executions read during documentation. No application verification was rerun.",
+  "dashboardResourceObservation": {
+    "route": "/dashboard",
+    "gzipBytes": 70727,
+    "js": [
+      "/assets/index-DarUiEMY.js",
+      "/assets/LiveApp-D8LCK1Wo.js",
+      "/assets/LiveOverview-Brp6E4E7.js"
+    ],
+    "apiRequests": [
+      "/api/v1/auth/me",
+      "/api/v1/dashboard"
+    ]
+  },
+  "axe": [
+    {
+      "name": "v2-1440-light-dashboard",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-light-my-day",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-light-leads",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-light-leads-lead-1",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-light-deals",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-light-reports",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-light-import",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-dark-dashboard",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-dark-my-day",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-dark-leads",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-dark-leads-lead-1",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-dark-deals",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-dark-reports",
+      "violations": []
+    },
+    {
+      "name": "v2-1440-dark-import",
+      "violations": []
+    }
+  ],
+  "npmAudit": {
+    "originalFrontend": {
+      "info": 0,
+      "low": 0,
+      "moderate": 3,
+      "high": 1,
+      "critical": 0,
+      "total": 4
+    },
+    "v2Frontend": {
+      "info": 0,
+      "low": 0,
+      "moderate": 2,
+      "high": 0,
+      "critical": 0,
+      "total": 2
+    },
+    "backend": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    }
+  }
+}

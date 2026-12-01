@@ -1,0 +1,12 @@
+flowchart TB
+  App["App boundary and build selector"] --> Live["Live session workspace"]
+  App --> Demo["DemoApp and CRMProvider"]
+  Live --> Routes["Lazy feature routes"]
+  Routes --> State["Feature resource hook and form state"]
+  State --> Http["Typed fetch wrapper"]
+  Http --> Middleware["Express middleware and current actor"]
+  Middleware --> Handlers["Domain routes and DTO mapping"]
+  Handlers --> Rules["Scope, identity, money and validation helpers"]
+  Handlers --> Data["mysql2, transactions, audit and outbox"]
+  Data --> SQL[("MySQL")]
+  Worker["Worker loop and effect handlers"] --> SQL

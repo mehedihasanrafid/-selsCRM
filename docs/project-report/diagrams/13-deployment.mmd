@@ -1,0 +1,11 @@
+flowchart TB
+  User["Browser"] --> Web["Nginx hosts Vite assets and SPA fallback"]
+  User -->|"Configured host API URL"| Server["Built Express API"]
+  Edge["Proposed production proxy and TLS"] -.-> Web
+  Edge -.-> Server
+  Server --> DB[("MySQL service")]
+  Server --> FS[("Private storage volume")]
+  Worker["Built outbox worker"] --> DB
+  Worker --> Mail["Capture, Mailpit or configured SMTP"]
+  CI["GitHub Actions definition<br/>Hosted run unobserved"] -. "Build and test definition" .-> Server
+  Redis["Redis supplied in Compose<br/>No active outbox dependency"]

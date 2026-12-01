@@ -1,0 +1,8 @@
+flowchart TB
+  UI["Upload and preview"] --> Confirm["Confirm column mapping"]
+  Confirm --> TX["Queue job and outbox in SQL"]
+  TX --> Lease["Worker acquires advisory lease"]
+  Lease --> Rows["Validate and persist per-row outcomes"]
+  Rows --> Success["Update counts and status"]
+  Rows --> Failure["Retry or mark failed"]
+  Success --> Read["Scoped results and failed-row CSV"]
