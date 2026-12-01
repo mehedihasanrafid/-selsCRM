@@ -48,7 +48,7 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
               key={stage.id}
               onDragOver={onDragOver}
               onDrop={(e) => onDrop(e, stage.id)}
-              className="flex-1 min-w-[195px] bg-[#F0F2FA]/70 rounded-[6px] border border-[#DCE1EE] p-2.5 flex flex-col max-h-[calc(100vh-245px)]"
+              className="flex-1 min-w-[195px] bg-[#F0F2FA]/70 dark:bg-slate-900/60 rounded-[6px] border border-[#DCE1EE] dark:border-slate-700 p-2.5 flex flex-col max-h-[calc(100vh-245px)]"
             >
               {/* Tinted Column Header with Quick + Add Deal Button */}
               <div className={`p-2.5 rounded-[5px] border mb-2.5 ${tintClass}`}>
@@ -57,9 +57,12 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
                     {stage.name} ({stageDeals.length})
                   </span>
                   <button
+                    type="button"
                     onClick={() => onQuickAddDealToStage(stage.id)}
                     className="w-5 h-5 rounded bg-white/60 hover:bg-white flex items-center justify-center text-[#18213D] cursor-pointer"
+                    style={{ minHeight: 20, padding: 0, border: 0 }}
                     title={`Add deal directly to ${stage.name}`}
+                    aria-label={`Add deal to ${stage.name}`}
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -82,10 +85,10 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
                     draggable
                     onDragStart={(e) => onDragStart(e, deal.id)}
                     onClick={() => navigate(`/deals/${deal.id}`)}
-                    className="bg-white border border-[#DCE1EE] hover:border-[#6558DC] rounded-[5px] p-3 shadow-2xs cursor-pointer active:cursor-grabbing transition-all space-y-1.5"
+                    className="bg-white dark:bg-slate-800 border border-[#DCE1EE] dark:border-slate-700 hover:border-[#6558DC] rounded-[5px] p-3 shadow-2xs cursor-pointer active:cursor-grabbing transition-all space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-1">
-                      <h4 className="text-xs font-bold text-[#18213D] leading-snug">
+                      <h4 className="text-xs font-bold text-[#18213D] dark:text-slate-100 leading-snug">
                         {deal.title}
                       </h4>
                       {deal.priority === 'high' && (
@@ -95,11 +98,11 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
                         />
                       )}
                     </div>
-                    <div className="text-[11px] text-[#667085] truncate">
-                      {deal.companyName}
+                    <div className="text-[11px] text-[#667085] dark:text-slate-300 truncate">
+                      {deal.companyName || 'Unlinked company'}
                     </div>
                     <div className="flex items-center justify-between pt-1">
-                      <span className="text-xs font-bold text-[#18213D]">
+                      <span className="text-xs font-bold text-[#18213D] dark:text-slate-100">
                         {formatBDT(deal.value)}
                       </span>
                       {deal.healthStatus === 'at_risk' && (
@@ -108,12 +111,12 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-[#667085] pt-1 border-t border-[#F0F2FA]">
-                      <span>{deal.ownerName.split(' ')[0]}</span>
-                      <span>{formatDate(deal.expectedClose)}</span>
+                    <div className="flex items-center justify-between text-[10px] text-[#667085] dark:text-slate-300 pt-1 border-t border-[#F0F2FA] dark:border-slate-700">
+                      <span>{(deal.ownerName || 'Owner').split(' ')[0]}</span>
+                      <span>{deal.expectedClose ? formatDate(deal.expectedClose) : 'No date'}</span>
                     </div>
                     {deal.lossReason && (
-                      <div className="text-[10px] text-[#DB5867] bg-[#FFF5F5] px-1.5 py-0.5 rounded font-semibold">
+                      <div className="text-[10px] text-[#DB5867] bg-[#FFF5F5] dark:bg-red-950/50 dark:text-red-300 px-1.5 py-0.5 rounded font-semibold">
                         Lost: {deal.lossReason}
                       </div>
                     )}
@@ -121,7 +124,7 @@ export const DealKanbanBoard: React.FC<DealKanbanBoardProps> = ({
                 ))}
 
                 {stageDeals.length === 0 && (
-                  <div className="h-24 border border-dashed border-[#DCE1EE] rounded-[5px] flex items-center justify-center text-[11px] text-[#667085]">
+                  <div className="h-24 border border-dashed border-[#DCE1EE] dark:border-slate-700 rounded-[5px] flex items-center justify-center text-[11px] text-[#667085] dark:text-slate-400">
                     Drop deal here
                   </div>
                 )}

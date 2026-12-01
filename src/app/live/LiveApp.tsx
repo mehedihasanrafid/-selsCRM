@@ -46,6 +46,7 @@ const Overview = lazy(
 );
 const Day = lazy(() => import('../../features/dashboard/pages/LiveDay'));
 const Directory = lazy(() => import('./Directory'));
+const Deals = lazy(() => import('../../features/deals/pages/LiveDeals'));
 const Meetings = lazy(
   () => import('../../features/meetings/pages/LiveMeetings'),
 );
@@ -339,7 +340,8 @@ function Workspace() {
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/my-day" element={<Day />} />
             <Route path="/leads/*" element={<Leads user={user} />} />
-            {(['contacts', 'companies', 'deals'] as const).map((kind) => (
+            <Route path="/deals/*" element={<Deals user={user} />} />
+            {(['contacts', 'companies'] as const).map((kind) => (
               <Route
                 key={kind}
                 path={'/' + kind + '/*'}

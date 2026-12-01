@@ -90,14 +90,14 @@ export const FunnelChartSVG: React.FC<{
         </svg>
       </div>
 
-      <div className="w-full sm:w-2/5 sm:border-l sm:border-[#DCE1EE] sm:pl-4 flex sm:flex-col justify-between sm:justify-center gap-3">
+      <div className="w-full sm:w-2/5 sm:border-l sm:border-[#DCE1EE] dark:sm:border-slate-700 sm:pl-4 flex sm:flex-col justify-between sm:justify-center gap-3">
         <div>
-          <div className="text-[11px] font-medium text-[#667085]">Total Open Deals</div>
-          <div className="text-xl font-bold text-[#18213D] leading-tight mt-0.5">{totalCount}</div>
+          <div className="text-[11px] font-medium text-[#667085] dark:text-slate-300">Total Open Deals</div>
+          <div className="text-xl font-bold text-[#18213D] dark:text-slate-100 leading-tight mt-0.5">{totalCount}</div>
         </div>
         <div>
-          <div className="text-[11px] font-medium text-[#667085]">Total Value</div>
-          <div className="text-sm font-bold text-[#18213D] leading-tight mt-0.5">
+          <div className="text-[11px] font-medium text-[#667085] dark:text-slate-300">Total Value</div>
+          <div className="text-sm font-bold text-[#18213D] dark:text-slate-100 leading-tight mt-0.5">
             {formatBDT(totalValue)}
           </div>
         </div>

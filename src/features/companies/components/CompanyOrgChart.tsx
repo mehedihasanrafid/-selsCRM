@@ -40,7 +40,7 @@ export const CompanyOrgChart: React.FC<{
             <div
               key={c.id}
               onClick={() => navigate(`/contacts/${c.id}`)}
-              className="p-3.5 rounded-[6px] border-2 border-[#DCE1EE] hover:border-[#6558DC] bg-[#F6F7FC] cursor-pointer transition-all space-y-1.5"
+              className="p-3.5 rounded-[6px] border-2 border-[#DCE1EE] dark:border-slate-700 hover:border-[#6558DC] bg-[#F6F7FC] dark:bg-slate-800 cursor-pointer transition-all space-y-1.5"
             >
               <div className="flex items-center justify-between">
                 <Badge
@@ -55,10 +55,10 @@ export const CompanyOrgChart: React.FC<{
                 >
                   {c.relationshipRole || 'Decision Maker'}
                 </Badge>
-                <span className="text-[10px] font-mono text-[#667085]">{c.phone}</span>
+                <span className="text-[10px] font-mono text-[#667085] dark:text-slate-300">{c.phone}</span>
               </div>
-              <div className="font-bold text-xs text-[#18213D]">{c.name}</div>
-              <div className="text-[11px] text-[#667085]">
+              <div className="font-bold text-xs text-[#18213D] dark:text-slate-100">{c.name}</div>
+              <div className="text-[11px] text-[#667085] dark:text-slate-300">
                 {c.designation || 'Director'} · {c.department || 'Executive'}
               </div>
             </div>

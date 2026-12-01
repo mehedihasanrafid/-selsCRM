@@ -1,4 +1,5 @@
 import LiveTimeline from '../../activities/components/LiveTimeline';
+import LiveAttachments from '../../activities/components/LiveAttachments';
 import { ListActions } from '../components/LiveListActions';
 import { FormEvent, useEffect, useState } from 'react';
 import {
@@ -466,6 +467,7 @@ function Detail({ user, edit = false }: { user: User; edit?: boolean }) {
           </section>
         )
       )}
+      <LiveAttachments entityType="lead" entityId={lead.id} />
       <LiveTimeline type="lead" id={lead.id} />
     </>
   );

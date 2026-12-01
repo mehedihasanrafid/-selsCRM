@@ -1,6 +1,9 @@
 import { CustomerEditor } from '../../features/contacts/CustomerEditor';
 import LiveTimeline from '../../features/activities/components/LiveTimeline';
-import { FormEvent, useState } from 'react';
+import LiveAttachments from '../../features/activities/components/LiveAttachments';
+import { CompanyOrgChart } from '../../features/companies/components/CompanyOrgChart';
+import { ContactMergeModal } from '../../features/contacts/components/ContactMergeModal';
+import { useState } from 'react';
 import {
   Link,
   Route,
@@ -8,11 +11,12 @@ import {
   useParams,
   useSearchParams,
 } from 'react-router-dom';
+import { GitMerge } from 'lucide-react';
 import { apiRequest } from '../../services/api/apiClient';
-import { Deal, Pipeline, User } from '../../types';
+import { Company, Contact, User } from '../../types';
 import { errorMessage, LoadState, useResource } from './resource';
 
-type Kind = 'contacts' | 'companies' | 'deals';
+type Kind = 'contacts' | 'companies';
 interface Entry {
   id: string;
   name?: string;
@@ -28,13 +32,19 @@ interface Entry {
   phone?: string;
   email?: string;
   ownerName: string;
-  valueDecimal?: string;
+  ownerId?: string;
+  version?: number;
   notes?: string;
 }
-const names = { contacts: 'Contacts', companies: 'Companies', deals: 'Deals' };
+const names = { contacts: 'Contacts', companies: 'Companies' };
 
 function Listing({ kind }: { kind: Kind }) {
   const [params, set] = useSearchParams();
+  const [revision, bump] = useState(0);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [failure, setFailure] = useState('');
+
   const page = Math.max(1, Number(params.get('page')) || 1);
   const search = params.get('search') || '';
   const companyId = params.get('companyId') || '';
@@ -45,22 +55,73 @@ function Listing({ kind }: { kind: Kind }) {
     pageSize: '25',
     page: String(page),
   });
-  const { result, error } = useResource<Entry[]>('/' + kind + '?' + query);
+  const { result, error } = useResource<Entry[]>(
+    '/' + kind + '?' + query,
+    revision,
+  );
+
+  async function handleMergeContacts(
+    primaryId: string,
+    secondaryId: string,
+    survivingData: Partial<Contact>,
+  ) {
+    setFailure('');
+    setNotice('');
+    const list = result?.data || [];
+    const primary = list.find((c) => c.id === primaryId);
+    const secondary = list.find((c) => c.id === secondaryId);
+    try {
+      await apiRequest('/contacts/merge', {
+        method: 'POST',
+        body: {
+          primaryId,
+          secondaryId,
+          survivingData,
+          primaryVersion: primary?.version,
+          secondaryVersion: secondary?.version,
+        },
+      });
+      setNotice('Merged duplicate contacts and preserved linked history.');
+      bump((n) => n + 1);
+    } catch (err) {
+      setFailure(errorMessage(err));
+    }
+  }
+
   return (
     <>
       <div className="heading">
         <h1>{names[kind]}</h1>
-        {kind !== 'deals' && (
+        <div className="actions">
+          {kind === 'contacts' && (result?.data.length || 0) >= 2 && (
+            <button
+              type="button"
+              onClick={() => setMergeOpen(true)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <GitMerge size={15} /> Merge duplicates
+            </button>
+          )}
           <Link className="primary button" to={'new?' + params}>
             Create {kind === 'contacts' ? 'contact' : 'company'}
           </Link>
-        )}
+        </div>
       </div>
       {companyId && (
         <p>
           <Link to={'/companies/' + encodeURIComponent(companyId)}>
             ← Company details
           </Link>
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="notice">
+          {notice}
+        </p>
+      )}
+      {failure && (
+        <p role="alert" className="problem">
+          {failure}
         </p>
       )}
       <section className="panel">
@@ -93,10 +154,7 @@ function Listing({ kind }: { kind: Kind }) {
                     <Link to={r.id + '?' + params}>{r.title || r.name}</Link>
                     <p>{r.companyName || r.industry}</p>
                   </div>
-                  <span>
-                    {r.valueDecimal && '৳ ' + r.valueDecimal + ' · '}
-                    {r.ownerName}
-                  </span>
+                  <span>{r.ownerName}</span>
                 </li>
               ))}
             </ul>
@@ -122,137 +180,37 @@ function Listing({ kind }: { kind: Kind }) {
           </>
         )}
       </section>
+
+      {kind === 'contacts' && result && result.data.length >= 2 && (
+        <ContactMergeModal
+          isOpen={mergeOpen}
+          onClose={() => setMergeOpen(false)}
+          visibleContacts={result.data as unknown as Contact[]}
+          onMergeContacts={handleMergeContacts}
+        />
+      )}
     </>
   );
 }
 
-function Transition({
-  deal,
-  user,
-  refresh,
-}: {
-  deal: Deal;
-  user: User;
-  refresh: () => void;
-}) {
-  const { result, error } = useResource<Pipeline[]>('/pipelines');
-  const [stage, setStage] = useState(deal.stageId);
-  const [saving, busy] = useState(false);
-  const [failure, fail] = useState('');
-  if (!result) return <LoadState error={error} />;
-  const pipeline = result.data.find((p) => p.id === deal.pipelineId);
-  const current = pipeline?.stages.find((s) => s.id === deal.stageId);
-  const target = pipeline?.stages.find((s) => s.id === stage);
-  const reopening = Boolean(
-    (current?.isWon || current?.isLost) &&
-    target &&
-    !target.isWon &&
-    !target.isLost,
+function CompanyStakeholders({ company }: { company: Company }) {
+  const { result, error } = useResource<Contact[]>(
+    '/contacts?companyId=' + encodeURIComponent(company.id) + '&pageSize=50',
   );
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    busy(true);
-    fail('');
-    try {
-      await apiRequest('/deals/' + deal.id, {
-        method: 'PATCH',
-        body: {
-          ...Object.fromEntries(new FormData(e.currentTarget)),
-          version: deal.version,
-        },
-      });
-      refresh();
-    } catch (e) {
-      fail(errorMessage(e));
-    } finally {
-      busy(false);
-    }
-  }
+  if (!result) return <LoadState error={error} />;
+  if (!result.data.length) return null;
   return (
-    <section className="panel">
-      <h2>{pipeline?.name || 'Deal stage'}</h2>
-      <p>Current stage · {current?.name || 'Unavailable'}</p>
-      {pipeline &&
-        (!(current?.isLost || current?.isWon) || user.role === 'admin') && (
-          <form onSubmit={submit}>
-            <div className="filters">
-              <label>
-                Move to stage
-                <select
-                  name="stageId"
-                  value={stage}
-                  onChange={(e) => setStage(e.target.value)}
-                >
-                  {pipeline.stages.map((s) => (
-                    <option value={s.id} key={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {reopening && (
-                <label>
-                  Reason for reopening
-                  <input name="reopenReason" required maxLength={191} />
-                </label>
-              )}
-              {target?.isLost && (
-                <label>
-                  Loss reason
-                  <select name="lossReason" required defaultValue="">
-                    <option value="">Choose reason</option>
-                    {[
-                      'Price',
-                      'Competitor',
-                      'No Budget',
-                      'No Response',
-                      'Other',
-                    ].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {target?.isWon && (
-                <label>
-                  Final value (BDT)
-                  <input
-                    type="number"
-                    name="value"
-                    step=".01"
-                    min="0"
-                    required
-                    defaultValue={deal.valueDecimal}
-                  />
-                </label>
-              )}
-              <button
-                className="primary"
-                disabled={saving || stage === deal.stageId}
-              >
-                {saving
-                  ? 'Saving…'
-                  : reopening
-                    ? 'Reopen deal'
-                    : target?.isLost || target?.isWon
-                      ? 'Confirm close'
-                      : 'Move deal'}
-              </button>
-            </div>
-            {failure && <p role="alert">{failure}</p>}
-          </form>
-        )}
-    </section>
+    <div style={{ marginBottom: 16 }}>
+      <CompanyOrgChart company={company} companyContacts={result.data} />
+    </div>
   );
 }
 
-function Record({ kind, user }: { kind: Kind; user: User }) {
+function Record({ kind }: { kind: Kind; user: User }) {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const [revision, refresh] = useState(0);
-  const { result, error } = useResource<Entry & Partial<Deal>>(
+  const { result, error } = useResource<Entry>(
     '/' + kind + '/' + encodeURIComponent(id!),
-    revision,
   );
   if (!result) return <LoadState error={error} />;
   const r = result.data;
@@ -261,11 +219,9 @@ function Record({ kind, user }: { kind: Kind; user: User }) {
       <Link to={'/' + kind + '?' + params}>← {names[kind]}</Link>
       <div className="heading">
         <h1>{r.name || r.title}</h1>
-        {kind !== 'deals' && (
-          <Link className="button" to={'edit?' + params}>
-            Edit {kind === 'contacts' ? 'contact' : 'company'}
-          </Link>
-        )}
+        <Link className="button" to={'edit?' + params}>
+          Edit {kind === 'contacts' ? 'contact' : 'company'}
+        </Link>
       </div>
       <section className="panel">
         <h2>Record details</h2>
@@ -279,9 +235,6 @@ function Record({ kind, user }: { kind: Kind; user: User }) {
             'Job title': r.designation,
             Phone: r.phone,
             Email: r.email,
-            'Value (BDT)': r.valueDecimal,
-            'Expected close': r.expectedClose,
-            'Closed at': r.closedAt,
             Notes: r.notes,
           })
             .filter(([, v]) => v)
@@ -301,73 +254,39 @@ function Record({ kind, user }: { kind: Kind; user: User }) {
         </p>
       )}
       {kind === 'companies' && (
-        <section className="panel">
-          <h2>Related records</h2>
-          <div className="actions">
-            <Link to={'/contacts?companyId=' + encodeURIComponent(r.id)}>
-              {r.contactsCount} {r.contactsCount === 1 ? 'contact' : 'contacts'}
-            </Link>
-            <Link to={'/deals?companyId=' + encodeURIComponent(r.id)}>
-              {r.dealsCount} {r.dealsCount === 1 ? 'deal' : 'deals'}
-            </Link>
-            <Link to={'/contacts/new?companyId=' + encodeURIComponent(r.id)}>
-              Add contact
-            </Link>
-          </div>
-        </section>
-      )}
-      {kind === 'deals' && (
         <>
-          <Transition
-            deal={r as Deal}
-            key={r.version}
-            user={user}
-            refresh={() => refresh((n) => n + 1)}
-          />
           <section className="panel">
-            <h2>Stage history</h2>
-            <ul className="rows">
-              {r.stageHistory?.map((s, i) => (
-                <li key={i}>
-                  <div>
-                    <strong>{s.stageName}</strong>
-                    {s.reason && <p>{s.reason}</p>}
-                  </div>
-                  <span>
-                    {new Date(s.changedAt).toLocaleString('en-GB', {
-                      timeZone: 'Asia/Dhaka',
-                    })}{' '}
-                    · {s.changedBy}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <h2>Related records</h2>
+            <div className="actions">
+              <Link to={'/contacts?companyId=' + encodeURIComponent(r.id)}>
+                {r.contactsCount} {r.contactsCount === 1 ? 'contact' : 'contacts'}
+              </Link>
+              <Link to={'/deals?companyId=' + encodeURIComponent(r.id)}>
+                {r.dealsCount} {r.dealsCount === 1 ? 'deal' : 'deals'}
+              </Link>
+              <Link to={'/contacts/new?companyId=' + encodeURIComponent(r.id)}>
+                Add contact
+              </Link>
+            </div>
           </section>
+          <CompanyStakeholders company={r as unknown as Company} />
+          <LiveAttachments entityType="company" entityId={r.id} />
         </>
       )}
       <LiveTimeline
-        type={
-          kind === 'deals'
-            ? 'deal'
-            : kind === 'companies'
-              ? 'company'
-              : 'contact'
-        }
+        type={kind === 'companies' ? 'company' : 'contact'}
         id={r.id}
       />
     </>
   );
 }
+
 export default function Directory({ kind, user }: { kind: Kind; user: User }) {
   return (
     <Routes>
       <Route index element={<Listing kind={kind} />} />
-      {kind !== 'deals' && (
-        <>
-          <Route path="new" element={<CustomerEditor kind={kind} />} />
-          <Route path=":id/edit" element={<CustomerEditor kind={kind} />} />
-        </>
-      )}
+      <Route path="new" element={<CustomerEditor kind={kind} />} />
+      <Route path=":id/edit" element={<CustomerEditor kind={kind} />} />
       <Route path=":id" element={<Record kind={kind} user={user} />} />
     </Routes>
   );
