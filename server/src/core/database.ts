@@ -7,6 +7,7 @@ export function getPool(): Pool {
   if (!pool) {
     pool = mysql.createPool({
       host: env.DB_HOST,
+      socketPath: env.DB_SOCKET,
       port: env.DB_PORT,
       user: env.DB_USER,
       password: env.DB_PASSWORD,

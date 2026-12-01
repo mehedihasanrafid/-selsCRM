@@ -4,13 +4,13 @@ services:
     container_name: salesdesk-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: salesdesk_root_dev_pw
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set a local database root password}
       MYSQL_DATABASE: salesdesk_crm
       MYSQL_USER: salesdesk_app
-      MYSQL_PASSWORD: salesdesk_app_dev_pw
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set a local application database password}
       TZ: UTC
     ports:
-      - "3308:3306"
+      - "127.0.0.1:3308:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     command:
@@ -18,7 +18,7 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=+00:00
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-psalesdesk_root_dev_pw"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot"]
       interval: 5s
       timeout: 5s
       retries: 15
@@ -28,7 +28,7 @@ services:
     container_name: salesdesk-redis
     restart: unless-stopped
     ports:
-      - "6381:6379"
+      - "127.0.0.1:6381:6379"
     volumes:
       - redis_data:/data
     command: ["redis-server", "--appendonly", "yes"]
@@ -43,8 +43,8 @@ services:
     container_name: salesdesk-mailpit
     restart: unless-stopped
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   api:
     build:
@@ -67,16 +67,16 @@ services:
       DB_PORT: 3306
       DB_NAME: salesdesk_crm
       DB_USER: salesdesk_app
-      DB_PASSWORD: salesdesk_app_dev_pw
+      DB_PASSWORD: ${MYSQL_PASSWORD:?Set a local application database password}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_URL: redis://redis:6379
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       STORAGE_LOCAL_DIR: /app/storage/uploads
-      AUTO_MIGRATE_AND_SEED: "true"
+      AUTO_MIGRATE: "true"
     ports:
-      - "4001:4001"
+      - "127.0.0.1:4001:4001"
     volumes:
       - uploads_data:/app/storage/uploads
 
@@ -86,7 +86,7 @@ services:
       dockerfile: Dockerfile
     container_name: salesdesk-worker
     restart: unless-stopped
-    command: ["node", "dist/src/worker.js"]
+    command: ["node", "dist/worker.js"]
     depends_on:
       mysql:
         condition: service_healthy
@@ -100,7 +100,7 @@ services:
       DB_PORT: 3306
       DB_NAME: salesdesk_crm
       DB_USER: salesdesk_app
-      DB_PASSWORD: salesdesk_app_dev_pw
+      DB_PASSWORD: ${MYSQL_PASSWORD:?Set a local application database password}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_URL: redis://redis:6379
@@ -122,7 +122,7 @@ services:
     depends_on:
       - api
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
 
 volumes:
   mysql_data:

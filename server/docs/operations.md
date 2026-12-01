@@ -61,7 +61,7 @@ Your external company website backend can submit contact-form leads directly to 
 ```bash
 curl -X POST http://localhost:4001/api/v1/website-leads \
   -H "Content-Type: application/json" \
-  -H "X-Webhook-Secret: whsec_local_dev_salesdesk_website_capture_2026" \
+  -H "X-Webhook-Secret: <set privately>" \
   -H "Idempotency-Key: webform-submission-2026-11-22-001" \
   -d '{
     "name": "Engr. Salman F. Karim",

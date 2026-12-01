@@ -2,7 +2,9 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import { z } from 'zod';
 
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+if (process.env.NODE_ENV === 'development' && process.env.LOAD_LOCAL_ENV === 'true') {
+  dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -11,6 +13,7 @@ const envSchema = z.object({
   TIMEZONE: z.string().default('Asia/Dhaka'),
   CURRENCY: z.string().default('BDT'),
 
+  DB_SOCKET: z.string().optional(),
   DB_HOST: z.string().default('127.0.0.1'),
   DB_PORT: z.coerce.number().int().positive().default(3307),
   DB_NAME: z.string().default('salesdesk_crm'),
@@ -33,10 +36,13 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   SMTP_FROM: z.string().default('SalesDesk CRM <no-reply@salesdesk.local>'),
 
-  WEBSITE_LEAD_WEBHOOK_SECRET: z
-    .string()
-    .default('whsec_local_dev_salesdesk_website_capture_2026'),
+  WEBSITE_LEAD_WEBHOOK_SECRET: z.string().optional(),
   WEBSITE_LEAD_DEFAULT_TEAM_ID: z.string().default('team-alpha'),
 });
 
 export const env = envSchema.parse(process.env);
+if (env.NODE_ENV === 'production' && (!process.env.DB_NAME || !process.env.DB_USER ||
+    !env.DB_PASSWORD || env.DB_USER === 'root' || !process.env.APP_ORIGIN ||
+    new URL(env.APP_ORIGIN).protocol !== 'https:')) {
+  throw new Error('Production requires explicit database credentials and an HTTPS application origin.');
+}

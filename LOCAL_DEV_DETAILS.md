@@ -46,7 +46,7 @@ The local database and Redis services run on dedicated local ports to avoid conf
 - **Data Directory**: `/tmp/salesdesk_crm_mysql/data`
 - **Unix Socket**: `/tmp/salesdesk_crm_mysql/run/mysqld.sock`
 - **Log File**: `/tmp/salesdesk_crm_mysql/run/mysqld.log`
-- **Database Connection URL**: `mysql://root:@127.0.0.1:3307/salesdesk_crm`
+- **Database Connection URL**: `<set privately>`
 
 ### Redis
 - **Host**: `127.0.0.1`
@@ -135,7 +135,7 @@ DB_PORT=3307
 DB_NAME=salesdesk_crm
 DB_USER=root
 DB_PASSWORD=
-DATABASE_URL="mysql://root:@127.0.0.1:3307/salesdesk_crm"
+DATABASE_URL="<set privately>"
 
 # Redis Cache & Message Queue (Port 6380)
 REDIS_HOST=127.0.0.1
@@ -158,7 +158,7 @@ SMTP_PORT=1025
 SMTP_FROM="SalesDesk CRM <no-reply@salesdesk.local>"
 
 # External Integrations & Webhooks
-WEBSITE_LEAD_WEBHOOK_SECRET=whsec_local_dev_salesdesk_website_capture_2026
+WEBSITE_LEAD_WEBHOOK_SECRET=<set privately>
 WEBSITE_LEAD_DEFAULT_TEAM_ID=team-alpha
 ```
 

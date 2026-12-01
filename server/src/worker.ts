@@ -40,7 +40,7 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 if (require.main === module) {
   logger.info(
-    { dbHost: env.DB_HOST, dbPort: env.DB_PORT, redisUrl: env.REDIS_URL },
+    { environment: env.NODE_ENV },
     'SalesDesk CRM background worker started'
   );
   workerTick();

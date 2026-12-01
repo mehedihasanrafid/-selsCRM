@@ -1,44 +1,22 @@
 import { createApp } from './app';
 import { env } from './config/env';
-import { closePool, queryOne, getPool } from './core/database';
+import { closePool } from './core/database';
 import { logger } from './core/logger';
 import { runMigrations } from './core/migrate';
-import { processPendingOutboxEvents } from './jobs/outboxAndWorkerProcessor';
 
 async function bootstrap() {
-  if (process.env.AUTO_MIGRATE_AND_SEED === 'true') {
-    await runMigrations();
-    const userCount = await queryOne<{ cnt: number }>(
-      getPool(),
-      'SELECT COUNT(*) AS cnt FROM users'
-    );
-    if (Number(userCount?.cnt || 0) === 0) {
-      const seedModulePath = '../prisma/seed';
-      const seedMod = (await import(seedModulePath)) as any;
-      if (typeof seedMod?.seedDatabase === 'function') {
-        await seedMod.seedDatabase();
-      }
-    }
-  }
+  if (process.env.AUTO_MIGRATE === 'true') await runMigrations();
 
   const app = createApp();
-  const server = app.listen(env.PORT, () => {
+  const server = app.listen(env.PORT, process.env.BIND_HOST || '0.0.0.0', () => {
     logger.info(
       { port: env.PORT, env: env.NODE_ENV, timezone: env.TIMEZONE },
       `SalesDesk CRM API listening on http://localhost:${env.PORT}/api/v1`
     );
   });
 
-  // Periodic background outbox sweep so single-process dev also dispatches reminders & notifications reliably
-  const outboxInterval = setInterval(() => {
-    processPendingOutboxEvents(25).catch((err) =>
-      logger.debug({ err }, 'Background outbox sweep warning')
-    );
-  }, 3000);
-
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Gracefully shutting down SalesDesk CRM API server...');
-    clearInterval(outboxInterval);
     server.close(async () => {
       await closePool();
       process.exit(0);

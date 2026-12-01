@@ -1,11 +1,15 @@
+import { assertDisposableDatabase } from '../config/testSafety';
 import fs from 'node:fs';
 import path from 'node:path';
 import mysql from 'mysql2/promise';
 import { env } from '../config/env';
 
 export async function runMigrations(targetDbName = env.DB_NAME): Promise<void> {
+  if (!/^[a-zA-Z0-9_]+$/.test(targetDbName)) throw new Error('Invalid database name.');
+  if (env.NODE_ENV === 'test') assertDisposableDatabase(targetDbName);
   const adminConn = await mysql.createConnection({
     host: env.DB_HOST,
+      socketPath: env.DB_SOCKET,
     port: env.DB_PORT,
     user: env.DB_USER,
     password: env.DB_PASSWORD,

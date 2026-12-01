@@ -34,11 +34,12 @@ export function createApp() {
 
   const allowedOrigins = new Set([
     env.APP_ORIGIN,
+    ...(env.NODE_ENV === 'production' ? [] : [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
     'http://localhost:4173',
     'http://localhost:3000',
-    'http://127.0.0.1:3000',
+    'http://127.0.0.1:3000']),
   ]);
 
   app.use(
@@ -145,7 +146,7 @@ export function createApp() {
       });
     }
 
-    logger.error({ err, requestId, path: req.path }, 'Unhandled application error');
+    logger.error({ errorType: err?.name, requestId, path: req.path }, 'Unhandled application error');
     return res.status(500).json({
       error: {
         code: 'INTERNAL_ERROR',

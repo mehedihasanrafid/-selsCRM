@@ -1,3 +1,0 @@
-"row_number","error_code","reason","Full Name","Company","Phone","Email","Source","Estimated Budget"
-"4","FORBIDDEN_DUPLICATE_UPDATE","Cannot update existing duplicate record outside your permission scope.","Unauthorized Cross Team Update","PRAN-RFL Group","01612889911","rezaul@waltonbd.com","Referral","500000"
-"5","INVALID_PHONE","Invalid Bangladesh phone number (+880 check failed)","Bad Phone Row","Invalid Corp","12345","badphone@invalid.com","Website","100000"

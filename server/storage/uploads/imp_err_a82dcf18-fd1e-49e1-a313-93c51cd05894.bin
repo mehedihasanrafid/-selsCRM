@@ -1,4 +1,0 @@
-"row_number","error_code","reason","Full Name","Company","Phone","Email","Source","Estimated Budget"
-"3","DUPLICATE_POLICY_CONFLICT","DUPLICATE_POLICY_CONFLICT: phone (+8801755667788) already exists; strict global identity uniqueness prevents duplicate creation.","Kamrul Updated via XLSX","Beximco IT Division","01755667788","sadia@datacore.com","Website","1600000"
-"4","DUPLICATE_POLICY_CONFLICT","DUPLICATE_POLICY_CONFLICT: phone (+8801612889911) already exists; strict global identity uniqueness prevents duplicate creation.","Unauthorized Cross Team Update","PRAN-RFL Group","01612889911","rezaul@waltonbd.com","Referral","500000"
-"5","INVALID_PHONE","Invalid Bangladesh phone number (+880 check failed)","Bad Phone Row","Invalid Corp","12345","badphone@invalid.com","Website","100000"

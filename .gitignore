@@ -4,3 +4,10 @@ dist-ssr
 *.local
 .vscode
 .DS_Store
+
+.env
+.env.*
+!.env.example
+/server/storage/uploads/
+/failed_rows_*.csv
+/.review/
