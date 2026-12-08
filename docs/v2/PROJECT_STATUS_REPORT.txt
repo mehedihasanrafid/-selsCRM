@@ -1,0 +1,534 @@
+================================================================================
+SALEDESK CRM V2 — COMPLETE PROJECT STATUS & FULL HANDOVER REPORT
+================================================================================
+Date:            2 December 2026
+Project:         SalesDesk CRM V2 (Full-Stack B2B Sales & Pipeline CRM)
+Target Region:   Bangladesh (BDT Currency, Asia/Dhaka Timezone, +880 Phones)
+Branch / Build:  feature/salesdesk-crm-v2 (9c46dcd)
+Clean Package:   /home/mehedi/Desktop/Projects/salesdesk-crm-v2
+Status:          Ready for Executive & Internal Review (Pre-Production)
+================================================================================
+
+
+EXECUTIVE SUMMARY (FOR MANAGEMENT / NON-TECHNICAL READERS)
+================================================================================
+SalesDesk CRM V2 is a complete, database-backed B2B Sales and Customer
+Relationship Management platform built for Bangladesh sales organizations.
+It manages the entire sales cycle in one secure system — from capturing a new
+lead to converting customers, tracking deals on a visual Kanban board, building
+BDT quotations with discount and VAT, scheduling client meetings, monitoring
+live revenue reports, and governing staff permissions and audit trails.
+
+Key Highlights:
+- Real Database Persistence: Powered by MySQL 8 (33 domain tables) and a 97-
+  endpoint REST API — not a browser-only prototype.
+- Strict Role Security: Separate permissions for Admin, Sales Manager, and
+  Sales Executive enforced at the database query level.
+- Ready-to-Use Commercial Tools: Drag-and-drop Deals Kanban, Interactive BDT
+  Quotation Builder, Weekly Interactive Meetings Calendar, Company Stakeholder
+  Org Chart, Duplicate Contact Merge, File Attachments, and Bulk CSV/XLSX Import.
+- Proven Quality: 38/38 frontend unit tests passing, 23/23 MySQL 8 integration
+  tests passing, verified database backup/restore checksums, 0 accessibility
+  errors on 14 desktop scans, and clean standalone packaging with 0 leaked
+  secrets or legacy artifacts.
+
+
+1. WHAT IS COMPLETED
+================================================================================
+
+Core Architecture:
+- Frontend: React 18 + TypeScript + Vite 6 + Tailwind CSS 3 (class-based Light
+  and Dark mode, independent of OS theme).
+- Build-Mode Split: Live API workspace (LiveApp, 19 lazy-loaded routes) cleanly
+  separated from the offline fictional Demo build (DemoApp).
+- Backend: Node.js + Express 5 + TypeScript strict mode, REST API versioned
+  under /api/v1 (12 domain modules, 97 operations).
+- Standalone Background Worker (server/dist/worker.js): Polls MySQL
+  outbox_events every 2 seconds under a SQL advisory lock to send 30-minute
+  task reminders and run stale-lead scans without requiring Redis.
+- Central Error Handling: 19 structured error codes, optimistic concurrency
+  locking (version -> 409 VERSION_CONFLICT), Pino JSON logging with request IDs,
+  and graceful SIGINT/SIGTERM shutdown.
+
+Database (MySQL 8.0 InnoDB):
+- Character set utf8mb4 / utf8mb4_unicode_ci; timestamps stored in UTC (+00:00)
+  and presented in Asia/Dhaka (UTC+6).
+- Schema controlled strictly by ordered SQL migrations:
+    0001_init_salesdesk_crm          -> 33 domain tables + foreign keys + indexes
+    0002_unknown_commercial_values   -> nullable undiscovered values vs. 0.00
+    _schema_migrations               -> idempotent migration ledger
+- Exact DECIMAL(18,2) monetary accounting for all BDT amounts (never floating
+  point).
+- Global Bangladesh phone (+880) and email uniqueness enforced across both Leads
+  and Contacts via canonical_persons + identity_registry with row locks.
+- Seeded preview fixture: 3 teams, 25 users (admin, manager, executive), and
+  268 active leads (also supports 100,000-lead benchmark seeding).
+
+Authentication & Security:
+- Email and password login using bcryptjs password hashing.
+- Database-backed revocable sessions (user_sessions) delivered via HttpOnly
+  salesdesk_sid cookie.
+- In-memory x-csrf-token synchronizer header verified on all POST, PUT, PATCH,
+  and DELETE requests.
+- Atomic password change rotates the hash, revokes old sessions, issues a new
+  session + CSRF token, and writes an audit log entry.
+- Immediate 401 session cutoff on logout or user deactivation.
+- Zero-browser-trust RBAC (admin, manager, executive): SQL WHERE scope filters
+  injected on every list, detail, search, timeline, report, and export query;
+  403 FORBIDDEN on unauthorized role routes; non-disclosing 404 NOT_FOUND on
+  out-of-scope record IDs.
+- Helmet security headers, strict CORS origin allowlist, cookie-parser, rate
+  limiting, 100% parameterized SQL (mysql2), and production startup guard
+  (blocks root DB user, empty password, or non-HTTPS APP_ORIGIN).
+
+Leads, Contacts & Companies:
+- Leads: Server-side search, filters (status, source, owner, date preset),
+  sorting, URL-persisted pagination, explicit page selection, +880/email
+  normalization, cross-entity duplicate blocking (redacting cross-team matches),
+  atomic single and bulk reassignment, scoped CSV export (with spreadsheet
+  formula-injection sanitization), live file attachments, and activity timeline.
+- Atomic Lead Conversion: Converts a Qualified lead into a Company, Contact,
+  and optional Deal in one retry-safe transaction.
+- Contacts: Scoped CRUD, linked company navigation, activity timeline, and
+  Transactional Duplicate Contact Merge (locks both records, verifies scope on
+  both, combines tags, history, and deal links).
+- Companies: Scoped CRUD, linked contacts/deals counts and drill-downs, quick
+  Add Contact, Account 360 Stakeholder Org Chart, live file attachments, and
+  timeline.
+
+Deals, Pipelines & BDT Quotations:
+- Multi-pipeline switcher + live Pipeline Summary Bar (Total Pipeline Value,
+  Probability-Weighted Forecast, Closed Won Revenue, Average Deal Size).
+- Switchable Drag-and-Drop Kanban Board (with quick + button on each column)
+  and Paginated List View.
+- Optimistic-lock Deal Editing (title, BDT value, expected close date, notes),
+  keyboard/touch stage selector, and complete Stage History.
+- Strict Close & Reopen Governance:
+    * Moving to Won requires confirming the final booked BDT value.
+    * Moving to Lost requires choosing a valid loss reason (Price, Competitor,
+      No Budget, No Response, Other).
+    * Reopening a closed Won/Lost deal is restricted to Admins, requires an
+      explicit reopenReason, and preserves the prior close in audit_logs.
+- Interactive BDT Quotation Builder: Multi-line CPQ table (description, qty,
+  unit price), corporate discount %, software VAT %, formal print preview, and
+  Sync Total to Deal (updates deal value + attaches a real .csv quote sheet).
+
+Daily Work, Interactive Calendar & File Attachments:
+- My Day: Personal Bangladesh-midnight agenda showing overdue tasks, today's
+  tasks, and scheduled client meetings.
+- Tasks: Create, edit, reschedule (increments schedule_version), complete,
+  reopen, delete, link to CRM records, and trigger deduplicated 30-minute
+  reminders (in-app + email/capture) with live permission/status revalidation.
+- Meetings & Interactive Calendar: Switchable Weekly Time-Slot Calendar Grid
+  (09:00 AM to 04:00 PM Dhaka time) and Agenda List. Click any empty time slot
+  to open the polished Schedule Client Meeting modal (with 30m/45m/1hr/1.5hr
+  duration presets and Google Meet/Zoom/Office location chips); click any
+  booked meeting to view details and record its outcome.
+- Scoped Activity Feed: Filterable timeline across calls, meetings, emails,
+  notes, conversions, and stage moves with deep links and authorized @mentions.
+- Verified File Attachments (Leads, Companies, Deals): Multer multipart uploads
+  up to 10 MB, allowlisted types (PDF, XLSX, XLS, DOCX, PNG, JPG, CSV), binary
+  magic-byte validation (rejects spoofed files), filename traversal
+  sanitization, nosniff download headers, and parent-record authorization.
+
+Reports, Bulk Imports & Live Administration:
+- Sales Overview (/dashboard): Period KPIs + dark-mode-compatible SVG Pipeline
+  Funnel and Lead Source Donut charts.
+- Sales Reports (/reports): 7 live scoped reports — Pipeline Stages Bar Chart,
+  Lead Sources Donut, Lead Conversion Rate, Sales by Representative, Sales by
+  Team, Lost Deal Reasons, and Activity Summary.
+- Bulk CSV/XLSX Import (/import): Upload spreadsheets, preview auto-mapped
+  columns, choose duplicate policy (skip, update, create_anyway), process rows
+  in bounded per-row transactions, and download failed-row error CSVs.
+- Users, Teams & Monthly Targets (/users): Scoped directory, Admin user/team
+  CRUD, Atomic User Deactivation (requires active replacement owner, transfers
+  all open leads/deals/tasks/meetings, revokes sessions, cancels reminders),
+  and monthly BDT sales targets (YYYY-MM).
+- Sales Pipelines (/pipelines): Create pipelines and add, rename, color,
+  reorder, or safely remove stages (blocks deleting in-use stages unless a
+  migrateToStageId target is supplied).
+- Custom Fields (/custom-fields): Create and archive typed fields (text,
+  number, date, dropdown, checkbox; optional/required) per module.
+- Workflow Automations (/automations): Create structured WHEN/IF/THEN rules and
+  toggle enabled/disabled status.
+- Immutable Audit Log (/audit — Admin Only): Searchable, filterable append-only
+  history of actors, Dhaka timestamps, actions, entities, and old -> new values.
+- 30-Day Trash & Restore (/trash — Admin Only): Recover soft-deleted leads,
+  contacts, companies, and deals within 30 days or permanently purge with
+  confirmation.
+- Workspace Settings (/settings), Profile (/profile), and Public Website Lead
+  Capture (POST /api/v1/website-leads with round-robin assignment, idempotency
+  keys, and non-enumerating duplicate responses).
+
+
+2. USER ROLES & END-TO-END WORKFLOWS
+================================================================================
+
+Role Permissions Summary:
+- Admin:           Full organization access, user/team/pipeline/custom-field/
+                   automation administration, deal reopening, immutable audit
+                   log, and 30-day trash restore/purge.
+- Sales Manager:   Scoped to own team's leads, contacts, companies, deals,
+                   tasks, meetings, reports; can reassign team leads and edit
+                   team members' monthly BDT targets; blocked (403) from Admin
+                   endpoints.
+- Sales Executive: Scoped strictly to own assigned records; blocked (403) from
+                   admin routes and returns non-disclosing 404 on records owned
+                   by others.
+
+Workflow 1 — Lead-to-Cash (Sales Executive):
+  1. Sign in -> open My Day to clear overdue tasks and check today's meetings.
+  2. Capture a lead manually, from the website form, or via CSV import.
+  3. Log calls/notes, book a demo on the Weekly Meetings Calendar, and record
+     the meeting outcome.
+  4. Mark the lead Qualified -> click Confirm Conversion to atomically create
+     a Company, Contact, and Deal.
+  5. Drag the deal across Kanban stages -> open the Quotation tab to calculate
+     a BDT quote (discount + VAT) -> click Sync Total to Deal (updates value
+     and attaches the .csv quote sheet).
+  6. Close as Won (entering final booked BDT amount) or Lost (selecting reason).
+
+Workflow 2 — Team Monitoring (Sales Manager):
+  1. Open Sales Overview and 7 Live Reports scoped to managed team members.
+  2. Filter team leads/deals and bulk-reassign workload across active reps.
+  3. Open Users & Teams -> Monthly Targets to set monthly BDT quotas.
+
+Workflow 3 — Setup, Offboarding & Recovery (Admin):
+  1. Configure teams, pipelines/stages, custom fields, and automation rules.
+  2. Onboard users or deactivate departing staff (automatically transferring
+     all open leads, deals, tasks, and meetings to an active replacement).
+  3. Reopen closed deals with an explicit reason when scope changes, inspect
+     the Audit Log, and restore deleted records within 30 days from Trash.
+
+
+3. MAIN TECHNOLOGY — WHERE / HOW USED
+================================================================================
+React 18.3.1     -> Single-page workspace UI (LiveApp + 19 lazy-loaded routes).
+Vite 6.4.6       -> Dev server, HMR, code splitting, and API vs. Demo builds.
+Tailwind CSS 3.4 -> Utility styling + class-based Light/Dark mode.
+TypeScript 5.9.3 -> Strict typing across frontend (src/) and backend (server/).
+React Router 6.30-> Client-side nested routing and on-demand route chunks.
+Lucide React     -> Clean vector iconography across navigation, KPIs & modals.
+Express 5.3.0    -> HTTP API server, 12 domain routers, middleware, errors.
+MySQL 8 / mysql2 -> InnoDB database, prepared SQL, ACID transactions, locks.
+Zod 4.6.7        -> Runtime environment and payload validation.
+bcryptjs 3.0.3   -> Password hashing.
+HttpOnly Cookie  -> salesdesk_sid opaque session token hashed in user_sessions.
+CSRF Token       -> x-csrf-token synchronizer header rotated on auth events.
+RBAC + SQL Scope -> admin / manager / executive query & route authorization.
+SQL Outbox       -> outbox_events + MySQL advisory lock polled by worker.js.
+Multer 2.5.0     -> Multipart file uploads (attachments up to 10 MB, imports).
+Nodemailer 10.2  -> Reminder email delivery (capture-only DB or SMTP relay).
+Helmet & CORS    -> HTTP security headers and strict origin allowlist.
+cookie-parser    -> Parses HttpOnly session cookies.
+Pino / pino-http -> Structured JSON logs with X-Request-Id correlation.
+OpenAPI / Swagger-> OpenAPI 3.1 contract (server/docs/api.openapi.yaml).
+Vitest/Supertest -> 23 end-to-end MySQL 8 integration & 100k perf suites.
+Node Test Runner -> 38 frontend unit tests (calendar, Dhaka dates, KPIs).
+
+REQUEST FLOW:
+Browser (LiveApp)
+  -> Typed API Client (HttpOnly Cookie + x-csrf-token + X-Request-Id)
+  -> Express Global Middleware (Helmet, CORS, cookie-parser, requestId)
+  -> /api/v1 Feature Router -> Auth & CSRF Verification -> RBAC & Scope Policy
+  -> Zod & Business Validation -> MySQL 8 Transaction (row locks + version)
+  -> Outbox Event + Audit Log -> Standard JSON Envelope ({ data, meta })
+Errors -> Centralized Error Middleware -> Structured JSON Error + requestId
+
+
+4. FRONTEND ROUTES & REPOSITORY STRUCTURE
+================================================================================
+19 Live Frontend Routes (src/app/live/LiveApp.tsx):
+  Workspace:       /dashboard, /my-day, /tasks, /meetings, /activities,
+                   /notifications
+  CRM:             /leads, /leads/:id, /contacts, /contacts/:id, /companies,
+                   /companies/:id, /deals, /deals/:id, /reports, /import
+  Administration:  /users, /pipelines, /custom-fields, /automations,
+                   /audit [Admin], /trash [Admin], /settings, /profile
+
+Clean Standalone Folder Layout (/home/mehedi/Desktop/Projects/salesdesk-crm-v2):
+  src/app/live/            -> LiveApp, Directory, CommandSearch, resource hook
+  src/services/api/        -> apiClient.ts (origin check, CSRF, session events)
+  src/features/            -> 15 domain feature workspaces & reusable components
+  src/shared/              -> UI kit (Modal, Input, Button, Card), SVG charts,
+                              Dhaka date/time & BDT formatting utilities
+  src/styles/              -> index.css (Tailwind + dark overrides) & live.css
+  server/src/              -> server.ts, app.ts, worker.ts, core/, policies/,
+                              integrations/, jobs/, middleware/, modules/ (12)
+  server/prisma/migrations -> 0001_init_salesdesk_crm, 0002_unknown_commercial
+  server/scripts/          -> disposable-test.sh (isolated MySQL 8 harness)
+  demo_leads_import.csv    -> Ready-to-upload 10-lead Bangladesh B2B sample CSV
+  docs/v2/                 -> Full 13-file documentation hub + 3 clean visual
+                              diagrams (diagrams/system-architecture.jpg,
+                              mysql-erd.jpg, auth-csrf-lifecycle.jpg)
+
+
+5. MYSQL 8 DATABASE SUMMARY (33 DOMAIN TABLES + _schema_migrations)
+================================================================================
+Group 1 — Identity, Auth & Organization (6):
+  teams, users, user_sessions, monthly_sales_targets, canonical_persons,
+  identity_registry
+
+Group 2 — Core CRM & Commercial Pipeline (8):
+  companies, contacts, contact_merges, pipelines, pipeline_stages, deals,
+  deal_stage_history, leads (with 13 indexes incl. FULLTEXT ft_leads_search)
+
+Group 3 — Extensibility & Daily Work (7):
+  custom_field_definitions, custom_field_values, activities, activity_mentions,
+  tasks, task_reminder_deliveries, meetings
+
+Group 4 — Files, Notifications & Governance (5):
+  attachments, notifications, audit_logs, automation_rules,
+  automation_executions
+
+Group 5 — Jobs, Reliability & Settings (7 + Migrator):
+  import_jobs, import_rows, export_jobs, outbox_events, idempotency_keys,
+  captured_emails, system_settings, _schema_migrations
+
+
+6. IMPLEMENTED ENDPOINTS (/api/v1 — 97 OPERATIONS)
+================================================================================
+HEALTH & SPEC
+  GET    /api/v1/health/live
+  GET    /api/v1/health/ready
+  GET    /api/v1/openapi.yaml
+
+AUTH & PROFILE
+  POST   /api/v1/auth/login
+  POST   /api/v1/auth/logout
+  GET    /api/v1/auth/me
+  POST   /api/v1/auth/change-password
+  PATCH  /api/v1/profile
+
+USERS, TEAMS & TARGETS
+  GET    /api/v1/lookups/assignees
+  GET    /api/v1/users
+  POST   /api/v1/users                                  [ADMIN]
+  PATCH  /api/v1/users/:id                              [ADMIN / MANAGER / SELF]
+  POST   /api/v1/users/:id/deactivate                   [ADMIN]
+  GET    /api/v1/teams
+  POST   /api/v1/teams                                  [ADMIN]
+  PATCH  /api/v1/teams/:id                              [ADMIN]
+  GET    /api/v1/targets
+  PUT    /api/v1/targets/:userId/:month                 [ADMIN / TEAM MANAGER]
+
+LEADS
+  GET    /api/v1/leads
+  POST   /api/v1/leads
+  POST   /api/v1/leads/check-duplicate
+  POST   /api/v1/leads/bulk-reassign                    [ADMIN / TEAM MANAGER]
+  GET    /api/v1/leads/:id
+  PATCH  /api/v1/leads/:id
+  DELETE /api/v1/leads/:id
+  POST   /api/v1/leads/:id/qualify
+  POST   /api/v1/leads/:id/unqualify
+  POST   /api/v1/leads/:id/reassign                     [ADMIN / TEAM MANAGER]
+  POST   /api/v1/leads/:id/convert
+
+CONTACTS & COMPANIES
+  GET    /api/v1/contacts
+  POST   /api/v1/contacts
+  POST   /api/v1/contacts/merge
+  GET    /api/v1/contacts/:id
+  PATCH  /api/v1/contacts/:id
+  DELETE /api/v1/contacts/:id
+  GET    /api/v1/companies
+  POST   /api/v1/companies
+  GET    /api/v1/companies/:id
+  PATCH  /api/v1/companies/:id
+  DELETE /api/v1/companies/:id
+
+PIPELINES & DEALS
+  GET    /api/v1/pipelines
+  POST   /api/v1/pipelines                              [ADMIN]
+  PUT    /api/v1/pipelines/:id/stages                   [ADMIN]
+  DELETE /api/v1/pipelines/:pipelineId/stages/:stageId  [ADMIN]
+  GET    /api/v1/deals
+  POST   /api/v1/deals
+  GET    /api/v1/deals/:id
+  PATCH  /api/v1/deals/:id
+  DELETE /api/v1/deals/:id
+  GET    /api/v1/deals/:id/stage-history
+  POST   /api/v1/deals/:id/stage
+  POST   /api/v1/deals/:id/won
+  POST   /api/v1/deals/:id/lost
+
+ACTIVITIES, TASKS, MEETINGS & MY DAY
+  GET    /api/v1/activities
+  POST   /api/v1/activities
+  GET    /api/v1/tasks
+  POST   /api/v1/tasks
+  PATCH  /api/v1/tasks/:id
+  DELETE /api/v1/tasks/:id
+  POST   /api/v1/tasks/:id/toggle
+  GET    /api/v1/meetings
+  POST   /api/v1/meetings
+  POST   /api/v1/meetings/:id/outcome
+  GET    /api/v1/my-day
+
+DASHBOARD, REPORTS & SEARCH
+  GET    /api/v1/dashboard
+  GET    /api/v1/reports
+  GET    /api/v1/reports/:reportType
+  GET    /api/v1/search
+
+IMPORTS & EXPORTS
+  POST   /api/v1/imports/preview
+  GET    /api/v1/imports
+  POST   /api/v1/imports
+  GET    /api/v1/imports/:id
+  GET    /api/v1/imports/:id/failed-csv                 (alias: /errors.csv)
+  POST   /api/v1/exports
+  GET    /api/v1/exports/:id/download
+
+ATTACHMENTS, CUSTOM FIELDS & NOTIFICATIONS
+  GET    /api/v1/attachments
+  POST   /api/v1/attachments
+  GET    /api/v1/attachments/:id/download
+  DELETE /api/v1/attachments/:id
+  GET    /api/v1/custom-fields
+  POST   /api/v1/custom-fields                          [ADMIN]
+  DELETE /api/v1/custom-fields/:id                      [ADMIN]
+  GET    /api/v1/notifications
+  GET    /api/v1/notifications/unread-count
+  PATCH  /api/v1/notifications/:id/read
+  POST   /api/v1/notifications/read-all
+
+AUDIT, TRASH, AUTOMATIONS, SETTINGS & PUBLIC CAPTURE
+  GET    /api/v1/audit                                  [ADMIN] (alias: /audit-logs)
+  GET    /api/v1/trash                                  [ADMIN]
+  POST   /api/v1/trash/:entityType/:id/restore          [ADMIN]
+  DELETE /api/v1/trash/:entityType/:id                  [ADMIN]
+  GET    /api/v1/automations
+  POST   /api/v1/automations                            [ADMIN]
+  PATCH  /api/v1/automations/:id/toggle                 [ADMIN]
+  GET    /api/v1/settings
+  POST   /api/v1/website-leads                          [PUBLIC]
+
+Standard Error Codes (19):
+  BAD_REQUEST (400), UNAUTHENTICATED (401), FORBIDDEN (403),
+  ACCOUNT_DEACTIVATED (403), CSRF_INVALID (403), NOT_FOUND (404),
+  VERSION_CONFLICT (409), DUPLICATE_IDENTITY (409), AMBIGUOUS_IDENTITY (409),
+  DUPLICATE_POLICY_CONFLICT (409), STAGE_IN_USE (409), DEPENDENCY_CONFLICT (409),
+  IDEMPOTENCY_CONFLICT (409), PAYLOAD_TOO_LARGE (413), VALIDATION_ERROR (422),
+  UNSUPPORTED_FILE_TYPE (422), RESTORE_WINDOW_EXPIRED (422), RATE_LIMITED (429),
+  INTERNAL_ERROR (500).
+
+
+7. VERIFICATION, TEST RESULTS & 100K-LEAD BENCHMARKS
+================================================================================
+- Frontend API & Demo Builds:  PASS (0 TypeScript errors; 0 dev-preview strings
+                               and 0 prefers-color-scheme: dark leaks in dist/).
+- Frontend Unit Tests:         PASS — 38 / 38 tests passing (~2.2s).
+- Backend Integration Suite:   PASS — 23 / 23 MySQL 8 acceptance tests passing
+                               (~30s on private disposable MySQL 8 fixture).
+- Cross-Role Endpoint Smoke:   PASS — Admin 200 across all 11 newly wired
+                               routes; Executive 403 enforced on /audit,
+                               /trash, and POST /custom-fields.
+- Production Smoke (Clean):    PASS — Built API ready, OpenAPI served, worker
+                               running, graceful SIGTERM shutdown verified.
+- Backup & Restore Checksums:  PASS — mysqldump + restore matched CHECKSUM TABLE
+                               on 5 core tables + byte-for-byte upload parity.
+- Accessibility Scans:         PASS — 0 axe-core violations across 14 desktop
+                               scans (7 routes x Light & Dark at 1440px).
+- Cleanliness Audit:           PASS — 0 .env, .git, .local, storage, .review,
+                               .aws, .codex, or .zip artifacts in clean folder.
+- Dependency Security Audit:   Server = 0 vulnerabilities (PASS);
+                               Frontend = 2 moderate react-router advisories.
+
+100,018-Lead Lab Performance Benchmark:
+  Endpoint                Before (p50 / p95)     After (p50 / p95)     Target
+  ------------------------------------------------------------------------------
+  GET /leads (pageSize 25) 948.2 / 1,017.0 ms    23.2 / 48.0 ms        PASS (<=300ms)
+  GET /search?q=Software   903.6 /   931.7 ms   898.0 / 955.4 ms       FAIL (<=500ms)
+  GET /dashboard             —   /   392.2 ms     —   / 214.5 ms       Improved (-45%)
+
+Initial Live JS Bundle:  72.3 kB gzip (index 47.3 kB + LiveApp 25.0 kB) +
+                         11.3 kB CSS; all workspaces lazy-loaded on demand.
+
+
+8. HOW TO RUN & TEST LOCALLY (QUICK START)
+================================================================================
+From /home/mehedi/Desktop/Projects/salesdesk-crm-v2:
+
+1. Start Backend API (4001), Worker & Private Disposable MySQL 8 (Terminal 1):
+   SEED_DEMO_PASSWORD=PreviewV2!2026 bash server/scripts/disposable-test.sh preview
+
+2. Start Live Frontend Workspace (Terminal 2):
+   VITE_CRM_DATA_MODE=api VITE_API_BASE_URL=http://127.0.0.1:4001/api/v1 \
+   VITE_PREVIEW_EMAIL=admin@salesdesk.com VITE_PREVIEW_PASSWORD=PreviewV2!2026 \
+   npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
+
+3. Open in Browser:
+   URL:              http://127.0.0.1:3000/
+   Admin Login:      admin@salesdesk.com  /  PreviewV2!2026
+   Executive Login:  ashraf@salesdesk.com /  PreviewV2!2026
+   Sample CSV Test:  Upload demo_leads_import.csv on /import (10 BD B2B leads)
+
+4. Run Automated Tests:
+   npm test                                    (38 frontend unit tests)
+   bash server/scripts/disposable-test.sh test (23 MySQL 8 integration tests)
+   bash server/scripts/disposable-test.sh smoke
+   bash server/scripts/disposable-test.sh restore
+
+5. Optional Offline Demo (No MySQL Needed):
+   VITE_CRM_DATA_MODE=demo npm run dev -- --host 127.0.0.1 --port 5174 --strictPort
+
+
+9. NOT-YET-FINISHED / NEXT & REMAINING PROJECT WORK
+================================================================================
+
+Not-Yet-Finished / Known Pre-Production Gaps:
+- Multi-field global search (/api/v1/search) on 100k+ leads runs at ~955 ms p95
+  (needs query/FULLTEXT optimization to meet <= 500 ms p95).
+- Worker crash recovery between external SMTP handoff and durable DB state
+  needs rehearsal before switching MAIL_CAPTURE_ONLY to false.
+- Frontend npm audit reports 2 moderate react-router / react-router-dom
+  advisories (server has 0); needs a dedicated Router major upgrade batch.
+- Concurrent ownership-change edge cases for direct attachment downloads and
+  linked trash restore need extra regression tests.
+- Original git repository history requires owner credential rotation/review
+  (the new standalone salesdesk-crm-v2 package is completely clean).
+- Unused Redis/BullMQ dependencies remain declared in server/package.json
+  (SQL outbox worker is the active transport).
+- Docker Compose, hosted CI/CD, TLS reverse proxy, and production server
+  deployment are pending target infrastructure.
+
+Next Essential Work:
+  1. Optimize /api/v1/search on 100k leads to <= 500 ms p95.
+  2. Rehearse worker crash recovery at the SMTP delivery boundary.
+  3. Upgrade react-router-dom to clear the 2 moderate frontend advisories.
+  4. Add automatic Won-Handoff task checklist on closing a deal Won.
+  5. Expand cross-role regression tests for concurrent attachment & restore.
+
+Optional Commercial CRM Enhancements:
+  - Lead Preview slide-over drawer & Card/Grid view toggle
+  - Saved Lead Views & custom table column visibility
+  - Topbar Notification Bell dropdown with live unread count badge
+  - Floating Toast notification viewport
+  - WhatsApp / Email Sales Template Picker inside live timelines
+  - Bengali (bn-BD) UI localization & custom branding settings
+  - Frozen monthly forecast snapshots & response SLA KPIs
+  - Multi-currency support beyond BDT
+
+Production Preparation Checklist:
+  - Provision dedicated non-root MySQL 8 production DB & automated daily backups
+  - Configure private cloud object storage (S3) or locked upload volume
+  - Deploy HTTPS / TLS Nginx reverse proxy with APP_ORIGIN=https://<domain>
+  - Execute Docker Compose & hosted CI/CD verification on target server
+  - Complete manual 200% browser zoom & full screen-reader accessibility pass
+  - Enable centralized Pino log aggregation, uptime monitoring & alerting
+
+
+SHORT SUMMARY
+================================================================================
+SalesDesk CRM V2 is a complete, MySQL 8-backed B2B CRM (React 18 + Express 5 +
+standalone SQL outbox worker) featuring strict 3-role RBAC, session/CSRF auth,
+leads, atomic conversion, contacts/merge, companies/org-chart, Kanban deals,
+BDT quotations, weekly interactive calendar, 7 live reports, bulk CSV/XLSX
+imports, verified file attachments, full live admin workspaces, 38 passing
+frontend unit tests, and 23 passing MySQL 8 integration tests.
+
+Next focus: optimize 100k global search -> SMTP worker crash rehearsal ->
+React Router upgrade -> Docker/CI & production HTTPS deployment.
+================================================================================

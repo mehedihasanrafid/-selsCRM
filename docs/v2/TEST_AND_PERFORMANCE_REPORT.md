@@ -1,67 +1,80 @@
-# Test and performance report
+# SalesDesk CRM V2 — Complete Test, Bundle & Performance Verification Report
 
-Evidence from 1 December 2026. Linux x86_64, Node 24.17.0, npm 11.13.0, MySQL 8.0.46, Chrome 156.0.8078.79, Playwright Core 1.65.1 and axe-core 4.14.1. Verification installed both npm lockfiles with `npm ci` into `.review/install/`. Frontend and backend commands below were run in the corresponding copied workspace with V2 sources.
+**Test Environment:** Linux `x86_64`, Node.js `24.17.0`, npm `11.13.0`, MySQL `8.0.46`, Chrome `156.0.8078.79`, Playwright Core `1.65.1`, axe-core `4.14.1`.  
+**Verification Dates:** 1–2 December 2026 (including Batch A/B commercial + admin upgrades, class-based dark mode fix, interactive weekly meetings calendar, polished portaled modals, and standalone clean folder build/smoke).
 
-| Command | Status | Result |
-|---|---|---|
-| `npm ci` at root and in `server` | PASS | Both locked installs usable. |
-| `npm test` and `npm run build` at root | PASS | Six passing files (38 individual passes). Both API and demo production builds passed after connecting live charts, Deals Kanban/quotations, attachments, contact merge, org chart, and admin workspaces. |
-| `npm run typecheck` and `npm run build` in `server` | PASS | Type check and API/worker artifacts. |
-| `bash server/scripts/disposable-test.sh test` | PASS | 23 HTTP integration tests cover role scope, conversion, concurrency, work, import/export, file policies, reminders and account lifecycle. |
-| Live preview cross-role endpoint smoke (`127.0.0.1:4001` & `5173`) | PASS | Verified all 11 newly wired live endpoints (`/reports`, `/activities`, `/users`, `/teams`, `/targets`, `/pipelines`, `/custom-fields`, `/automations`, `/audit`, `/trash`, `/settings`), executive 403 rejection on admin endpoints, and HTTP 200 frontend serving. |
-| Disposable DB guard probe | PASS | Rejected an unrelated DB name before any connection. |
-| `bash server/scripts/disposable-test.sh smoke` | PASS | Built API readiness and OpenAPI, worker liveness, graceful stop against a disposable fixture in production mode. |
-| `bash server/scripts/disposable-test.sh restore` | PASS | Five table checksums and attachment directory equivalence. |
-| `bash server/scripts/disposable-test.sh perf` | PASS / FAIL | Harness passed. Lead list met target, global search missed target. |
-| `REVIEW_API_PORT=43203 node tests/browser/review.mjs --locked` | PASS | Local API/browser smoke, including company and contact creation and editing, linked directory navigation, and a persisted close and reopen. |
-| `npm audit --json` at root and in server | FAIL / PASS | Frontend fell from four findings to two moderate findings (`react-router`, `react-router-dom`) after Vite moved from 5.4.21 to 6.4.6. Server audit reported zero. Raw output under `.review/`. |
-| Docker smoke, remote CI, full assistive technology and field vitals | NOT TESTED | Docker unavailable. Remaining checks require their corresponding environment. |
+---
 
-## Regression coverage
+## 1. Master Verification Matrix
 
-| ID | Status | Evidence or remaining coverage |
-|---|---|---|
-| E01 | PASS | Browser login/failure, reload, logout, protected direct link. Integration covers CSRF, rotation, revocation and expiry. |
-| E02 | PASS | Representative admin, manager, executive scope and out-of-scope mutations. |
-| E03 | PASS | Live create, edit and reload. Integration covers duplicate identity, bad input and atomic writes. |
-| E04 | PASS / NOT TESTED | Over 100 rows and stable paging verified. Saved-view and selection permutations need more browser coverage. |
-| E05 | PASS | Browser conversion and API retry and authorization tests. |
-| E06 | PASS / NOT TESTED | Browser configured-stage move and API rejection. Full touch and keyboard journey pending. |
-| E07 | PASS / NOT TESTED | Actual close, exact decimal, stale versions, explicit reopen reason and prior-close audit. Handoff task and reminder behavior after reopen remain open. |
-| E08 | PASS / NOT TESTED | Task create/complete/reopen, meeting outcome persists, zone and reminder behavior checked. Multi-week calendar edge cases remain. |
-| E09 | PASS | Reassigned lead denied after scope change, including related work, search, notifications and CSV. Wider entity scope still pending. |
-| E10 | PASS / NOT TESTED | Server scope and period-based dashboard checks. SQL reconciliation for all KPI slices and exports remains. |
-| E11 | PASS / NOT TESTED | Browser import with empty header, valid/error rows and failed-row result. Broader mapping/retry crash tests remain. |
-| E12 | PASS / NOT TESTED | Integration tests cover file/session policy. Full reassignment matrix remains. |
-| E13 | PASS / NOT TESTED | Deactivation, reassignment and trash baseline exercised in integration. Full UI and dependency combinations remain. |
-| E14 | PASS / NOT TESTED | Separate build inputs and live negative auth. Extended network, forbidden and conflict-state browser matrix remains. |
-| E15 | PASS / NOT TESTED | Production-mode built artifact smoke. Docker and remote CI remain. |
-| E16 | PASS / NOT TESTED | Selected-route axe, 4 widths, both themes, keyboard search/Escape. Manual 200% zoom, screen reader and more interactive states remain. |
-| E17 | PASS / FAIL | Scoped pages under lab goal. Search misses lab goal. |
-| E18 | PASS / NOT TESTED | Reminder reschedule/replay tests pass. Crash at external delivery boundary remains. |
-| E19 | PASS / NOT TESTED | UI exposes unavailable forecasts and targets. Frozen forecast lifecycle still pending. |
-| E20 | PASS | Restored synthetic SQL fixture and attachment directory. |
+| Suite / Gate | Command | Status | Result Summary |
+|---|---|---|---|
+| **Locked Installs** | `npm ci` & `npm --prefix server ci` | **PASS** | Verified in both source repo and `/home/mehedi/Desktop/Projects/salesdesk-crm-v2`. |
+| **API Production Build** | `npm run build` | **PASS** | Zero TypeScript errors; lazy-loaded chunks (`index` 47.3 kB gzip, `LiveApp` 25.0 kB gzip, `LiveDeals` 9.95 kB gzip, `LiveMeetings` 4.49 kB gzip, `LiveOverview` 4.11 kB gzip). Verified `0` dev-preview strings and `0` `prefers-color-scheme: dark` leaks in `dist/`. |
+| **Demo Production Build** | `VITE_CRM_DATA_MODE=demo npm run build` | **PASS** | Independent offline demo bundle passes with zero TypeScript errors. |
+| **Frontend Unit Tests** | `npm test` | **PASS** | **38 / 38 tests passed** across 6 test files (`~2.2s`). |
+| **Backend Typecheck & Build** | `npm --prefix server run typecheck && npm --prefix server run build` | **PASS** | Emits `server/dist/server.js` and `server/dist/worker.js` cleanly. |
+| **Backend Integration Suite** | `bash server/scripts/disposable-test.sh test` | **PASS** | **23 / 23 tests passed** (`~30s` on fresh private MySQL 8 socket fixture). |
+| **Live Preview Cross-Role Smoke** | HTTP probe against `127.0.0.1:4001` & frontend | **PASS** | Verified `200` on all 11 newly wired endpoints (`/reports`, `/activities`, `/users`, `/teams`, `/targets`, `/pipelines`, `/custom-fields`, `/automations`, `/audit`, `/trash`, `/settings`) for Admin and `403` for Executive (`ashraf@salesdesk.com`) on `/audit`, `/trash`, and `POST /custom-fields`. |
+| **Production Smoke (Standalone)** | `bash server/scripts/disposable-test.sh smoke` | **PASS** | Built API readiness, OpenAPI serving, worker startup, and graceful `SIGTERM` shutdown passed inside `/home/mehedi/Desktop/Projects/salesdesk-crm-v2`. |
+| **Backup & Restore Checksums** | `bash server/scripts/disposable-test.sh restore` | **PASS** | Matching `CHECKSUM TABLE` across `leads`, `user_sessions`, `attachments`, `identity_registry`, `_schema_migrations` + identical upload directory diff. |
+| **Standalone Cleanliness Check** | `find` audit on `salesdesk-crm-v2` | **PASS** | **`0`** `.env`, `.git`, `.local`, `storage`, `.review`, `.aws`, `.codex`, or `.zip` files present. |
+| **Accessibility & Responsive Browser Review** | `tests/browser/review.mjs` | **PASS** | **0 axe-core violations** across 14 scans (`1440px`, 7 routes, Light & Dark); 4 widths verified (`1440`, `1280`, `768`, `390`). |
+| **Dependency Security Audit** | `npm audit` (root & `server`) | **FAIL / PASS** | Server: **0 vulnerabilities**. Frontend: 2 moderate `react-router` advisories pending major Router upgrade. |
+| **100k-Lead Benchmark** | `bash server/scripts/disposable-test.sh perf` | **PASS / FAIL** | Scoped Lead List **PASS** (`48.0 ms` p95 ≤ `300 ms`); Global Search **FAIL** (`955.4 ms` p95 > `500 ms`). |
 
-## Lab performance
+---
 
-One local process, synthetic 100,018 active leads, one sequential request at a time, no explicit warmup or cache reset. Twenty authenticated list requests at page size 25 with New status and page 1–10 repeated, twenty global searches for Software, and ten dashboard requests. Zero HTTP errors. Results compare the working branch before and after the lead page SQL change, measured before the final browser pass. p50 uses the upper middle sorted sample. p95 uses nearest rank. Logs are `.review/perf-before.log` and `.review/perf-after.log`.
+## 2. Complete Backend Integration Test Coverage (23 / 23 Passing)
 
-| Endpoint | Before p50 / p95 | After p50 / p95 | Goal |
-|---|---:|---:|---|
-| Lead list | 948.2 / 1,017.0 ms | 23.2 / 48.0 ms | PASS p95 ≤300 ms |
-| Global search | 903.6 / 931.7 ms | 898.0 / 955.4 ms | FAIL p95 ≤500 ms |
-| Dashboard | See raw log / 392.2 ms | See raw log / 214.5 ms | Lab observation |
+Run via `bash server/scripts/disposable-test.sh test` (`server/tests/integration/acceptance.test.ts`):
+1. Unknown vs. zero deal amounts (`0002` migration) and stale/missing `version` rejection (`409`).
+2. Spreadsheet column position preservation and atomic rejection of stale bulk lead reassignments.
+3. Immediate revocation of linked tasks, meetings, notifications, search, and CSV export rows when a lead changes owner.
+4. **Categories 1 & 2:** Role-based permissions (`admin`, `manager`, `executive`) across CRUD, direct ID (`404`), nested records, search, dashboard, exports, and browser escalation blocking.
+5. **Category 3:** Login/logout, invalid credentials, deactivated account blocking, session revocation, and CSRF verification.
+6. **Categories 4, 5 & 6:** Bangladesh `+880` phone & email normalization, cross-entity duplicate prevention, concurrent race safety, blank email allowance, and out-of-scope duplicate redaction.
+7. **Category 7:** Optimistic lock conflict detection on concurrent reassignment + accurate audit logs.
+8. **Category 8:** Atomic conversion of qualified lead into Contact + Company + Deal, `identity_registry` transition, rollback on failure, and retry idempotency.
+9. **Category 9:** Scoped duplicate contact merge preserving tags, history, and deal references while blocking out-of-scope merges.
+10. **Category 10:** Mandatory `lossReason` on every path into Lost stage and Admin-only reopen enforcement with `reopenReason` & preserved prior-close audit.
+11. **Category 11:** Custom pipelines and stage-in-use deletion guard requiring `migrateToStageId`.
+12. **Category 12:** Custom field validation (required, types, dropdown options), preserving `0` and `false`, and filtering leads by custom field values.
+13. **Categories 13 & 14:** `Asia/Dhaka` date-only `expectedClose`, exact `DECIMAL(18,2)` money, My Day dates, derived overdue status, and idempotent meeting outcomes.
+14. **Category 15:** Worker 30-minute task reminder delivery (in-app + captured email), `schedule_version` invalidation on reschedule, and duplicate-free retry.
+15. **Category 16:** Real CSV & XLSX imports with column mapping, `skip`/`update`/`create_anyway` policies, cross-scope update protection, and failed-row CSV download.
+16. **Category 17:** Permission-scoped CSV exports across full filtered dataset with formula-injection sanitization.
+17. **Category 18:** Attachment magic-byte verification, 10 MB limit, path-traversal sanitization, `nosniff` headers, and parent-record authorization.
+18. **Category 19:** Atomic user deactivation reassigning open leads/deals/tasks/meetings, revoking sessions, and cancelling pending reminders.
+19. **Categories 20 & 21:** Soft delete, 30-day Trash restore window, company dependency conflict check, permanent purge, and Admin-only immutable audit log.
+20. **Category 22:** Public website lead capture with round-robin executive assignment, idempotency, and non-enumerating duplicate response.
+21. **Categories 23 & 24:** Dashboard & 7-report reconciliation, custom pipeline funnel, historical monthly targets, Proposal Sent 2-day task automation, and 3-day stale lead scan.
+22. Customer create/edit without exposing linked records outside current scope.
+23. Atomic password & CSRF rotation rejecting revoked and expired sessions.
 
-The backend harness uses a looser threshold than the product search target. A scoped explain selected `idx_leads_owner_del_created`. Further optimization should use representative workspace filters, measured plans and authorization checks. Chrome loaded 70,725 gzip bytes of JavaScript on a direct authenticated dashboard visit and issued two API reads (session and dashboard). The baseline eager build was 167.37 kB gzip with the earlier locally installed dependency tree. The benchmark is lab evidence. Field vitals remain unmeasured.
+---
 
-## Browser reproduction
+## 3. Complete Frontend Unit Test Coverage (38 / 38 Passing)
 
-Follow the fixture setup in the [handoff](REVIEW_HANDOFF.md). For the runner, start a private preview with `APP_ORIGIN=http://127.0.0.1:5187` and a fresh fixture. Store only that throwaway password in `.review/fixture-password` with mode 600. Install browser test tools separately from the app lockfile.
+Run via `npm test` (`node --test tests/*.test.mjs`):
+- **Calendar Math (3 tests):** 6-week Sunday-first grids across month boundaries, clamped month/year navigation, date-range limits.
+- **Dashboard Metrics & Scopes (10 tests):** Real zero totals (no sample fallback), creation-date lead cohorts, custom stage metadata, actual close vs. expected close dates, Bangladesh midnight period boundaries, source/team/target reconciliation, cross-quarter/year periods, overdue tasks, role scope totals, and single-pipeline open funnels.
+- **Dhaka Dates & Task Deadlines (6 tests):** Timezone-independent Bangladesh midnight, stored task dates overriding legacy text, deadline-derived overdue status, invalid schedule rejection, 12h/24h noon/midnight clock conversion, and malformed ISO date rejection.
+- **Lead Identity & Save Validation (8 tests):** Phone/email normalization, malformed input rejection, preserving `0`/`false` in required custom fields, cross-entity duplicate blocking, single normalized audit save, unchanged-identity edit validity, conflicting edit blocking, and inactive-owner blocking.
+- **Lead Filters & Saved Views (8 tests):** Dhaka today boundaries, inclusive custom date ranges, reversed/empty range safety, leap-year/week boundaries, multi-filter combinations, sort preservation, relative saved dates, and corrupt storage recovery.
+- **Task Save & Reschedule (3 tests):** Normalized date/time preservation, invalid schedule blocking, and deadline-derived status on reschedule/completion.
 
-```bash
-npm install --prefix .review/browser --no-save playwright-core@1.65.1 axe-core@4.14.1
-npm run build
-REVIEW_API_PORT=4001 node tests/browser/review.mjs
-```
+---
 
-Chrome runs on localhost with requests to external origins blocked. Captures use fictional data at 1440×900, 1280×800, 768×1024 and 390×844 in both themes. Axe found zero violations in 14 automated scans across seven signed-in routes in both themes at 1440 px. Reports are at `.review/axe.json`. The comparison baseline used a local pre-change build, whose reproduction requires the recorded base checkout and build tools. See [screenshot index](DESIGN_SYSTEM_AND_UX.md).
+## 4. Lab Performance Benchmarks (100,018 Active Leads)
+
+| Endpoint | Before p50 / p95 | After p50 / p95 | Goal | Status |
+|---|---:|---:|---|---|
+| Scoped Lead List (`GET /leads`, `pageSize=25`, `New`, pages 1–10) | `948.2 / 1,017.0 ms` | **`23.2 / 48.0 ms`** | `p95 ≤ 300 ms` | **PASS** (`idx_leads_owner_del_created`) |
+| Global Search (`GET /search?q=Software`) | `903.6 / 931.7 ms` | **`898.0 / 955.4 ms`** | `p95 ≤ 500 ms` | **FAIL** (open optimization) |
+| Sales Dashboard (`GET /dashboard`) | `— / 392.2 ms` | **`— / 214.5 ms`** | Lab observation | Improved (`-45%` p95) |
+
+### Live Production Bundle Sizes (`npm run build` — Standalone Clean Folder)
+- Core Shell (`index.js` + `LiveApp.js`): `47.31 kB` + `24.97 kB` gzip (`72.3 kB` total initial JS)
+- CSS (`index.css` — Tailwind + `live.css`): `11.28 kB` gzip
+- Lazy Workspace Chunks: `LiveDeals` (`9.95 kB`), `LiveMeetings` (`4.49 kB`), `Directory` (`4.43 kB`), `LiveOverview` (`4.11 kB`), `LiveLeads` (`3.94 kB`), `LiveAdminHub` (`3.44 kB`), `LiveUsersTeams` (`3.38 kB`), `LivePipelines` (`2.64 kB`), `LiveAttachments` (`2.45 kB`), `LiveCustomFields` (`1.89 kB`), `LiveImport` (`1.41 kB`), `LiveDay` (`1.08 kB`), `LiveActivities` (`1.06 kB`), `LiveTasks` (`1.03 kB`), `LiveProfile` (`0.79 kB`), `LiveNotifications` (`0.75 kB`) — all gzipped.

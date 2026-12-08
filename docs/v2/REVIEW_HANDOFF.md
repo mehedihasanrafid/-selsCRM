@@ -1,55 +1,88 @@
-# SalesDesk CRM V2 review handoff
+# SalesDesk CRM V2 — Review, Local Preview & Operator Handoff
 
-The local branch is `feature/salesdesk-crm-v2` from `d4fbe30485bfe4751a083651f6505654539eaffb`. This branch is ready for owner review. Production release gates remain open. The branch includes separate fictional demo and persistent live mode, session and scoping fixes, lead-to-booking flow and operational workspaces. Review the priority gaps and verified scenarios before planning deployment. [Tracker](IMPLEMENTATION_TRACKER.md) · [Verification](TEST_AND_PERFORMANCE_REPORT.md) · [Release checklist](SECURITY_AND_RELEASE_CHECKLIST.md)
+This standalone V2 package (`/home/mehedi/Desktop/Projects/salesdesk-crm-v2`) corresponds to `feature/salesdesk-crm-v2` (`9c46dcd` from base `d4fbe30485bfe4751a083651f6505654539eaffb`). Everything runs safely against an isolated, private disposable MySQL 8 fixture without touching any external database.
 
-## Start a fictional offline demo
+---
 
-Run from the repository root. This option keeps demo records in that browser.
+## 1. Prerequisites & First-Time Setup
 
-```bash
-npm ci
-VITE_CRM_DATA_MODE=demo npm run dev -- --host 127.0.0.1 --port 5174 --strictPort
-```
-
-Open `http://127.0.0.1:5174/`. The portal labels the demo explicitly. Review screenshots are in `.review/screenshots/` when present. [Screenshot index](DESIGN_SYSTEM_AND_UX.md)
-
-## Start the live UI on a disposable fixture
-
-Requirements include Node/npm, MySQL 8 binaries (`mysqld`, `mysql`, `mysqladmin`), OpenSSL and curl. The helper below creates a new private MySQL Unix socket, a fresh temporary schema and storage path, a fixture-only DB account and capture-only mail. It prompts for a throwaway password. Use `admin@salesdesk.com` with the password you choose. Keep the backend terminal open while using the UI. Ctrl+C ends that local preview.
-
+- **Required Tools:** Node.js `>=20`, npm, MySQL 8 binaries (`mysqld`, `mysql`, `mysqladmin`), `openssl`, and `curl`.
+- **Clean Install & Build:**
 ```bash
 npm ci
 npm --prefix server ci
 npm --prefix server run build
-bash server/scripts/disposable-test.sh preview
 ```
 
-In a second terminal from the same root:
+---
 
+## 2. Starting the Live V2 Preview
+
+### Terminal 1 — Backend API (`4001`), Worker & Private MySQL 8 Fixture
 ```bash
-VITE_CRM_DATA_MODE=api VITE_API_BASE_URL=http://127.0.0.1:4001/api/v1 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+SEED_DEMO_PASSWORD=PreviewV2!2026 bash server/scripts/disposable-test.sh preview
 ```
+- Creates a private temporary Unix socket MySQL 8 instance in `/tmp/salesdesk-v2-test-*`, runs both SQL migrations, seeds **25 users across 3 teams + 268 active leads**, starts `server/dist/server.js` + `server/dist/worker.js`, and captures outbound emails locally.
+- Press `Ctrl + C` to stop the API, worker, and private MySQL cleanly.
 
-Open `http://127.0.0.1:5173/`. Create and edit a fictional lead, convert to an opportunity, close with an actual amount, and compare the current report and activity. Open My Day to review agenda and deadlines. Demo and API mode use independent storage. For a deployed build, route same-origin `/api/v1` to the API and configure the HTTPS origin in the server environment.
+### Terminal 2 — Frontend Live Workspace (`3000` or `5173`)
+```bash
+VITE_CRM_DATA_MODE=api \
+VITE_API_BASE_URL=http://127.0.0.1:4001/api/v1 \
+VITE_PREVIEW_EMAIL=admin@salesdesk.com \
+VITE_PREVIEW_PASSWORD=PreviewV2!2026 \
+npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
+```
+*(Both `http://127.0.0.1:3000` and `http://127.0.0.1:5173` are allowed by dev CORS in `server/src/app.ts`.)*
 
-## Implementation milestones
+### Seeded Preview Accounts (All use your chosen `SEED_DEMO_PASSWORD`, e.g. `PreviewV2!2026`)
+| Role | Email | What to Test |
+|---|---|---|
+| **Administrator** | `admin@salesdesk.com` | Full access — Kanban, Quotations, Users/Teams, Pipelines, Custom Fields, Automations, Audit Log, 30-Day Trash, Deal Reopen. *(Also available via **"Fill local preview login"** button in dev mode.)* |
+| **Sales Executive** | `ashraf@salesdesk.com` | Strict own-record scope; Audit Log & Trash hidden in sidebar and return `403`; cannot reopen closed deals or create custom fields/pipelines. |
+| **Sales Manager** | *(Check `/users` table after signing in as Admin)* | Team-scoped visibility, team lead reassignment, and team monthly target editing (`PUT /targets/:userId/:month`). |
 
-| Commit | Scope |
+---
+
+## 3. Guided 10-Minute Functional Walkthrough
+
+1. **Overview & Theme (`/dashboard`):** Check KPI cards, click the Funnel chart stages, inspect the Lead Source Donut, and toggle **Light / Dark mode** in the topbar.
+2. **Bulk CSV Import (`/import`):** Upload [`demo_leads_import.csv`](../../demo_leads_import.csv) (10 valid Bangladesh B2B leads), inspect auto-mapped columns, confirm import → verify all 10 rows import cleanly. Re-upload the same file with `skip` policy to verify duplicate protection.
+3. **Leads & Conversion (`/leads`):** Search/filter imported leads, open a lead, upload a PDF/CSV attachment, qualify it, and convert it into a **Company + Contact + Deal**.
+4. **Contacts & Companies (`/contacts`, `/companies`):** Test **Merge duplicates** on Contacts, open a Company detail page to inspect the **Account 360° Stakeholder Org Chart**, linked deals/contacts, and company attachments.
+5. **Deals Kanban & Quotation Builder (`/deals`):**
+   - Switch between **Board** and **List** views; drag a deal across stages.
+   - Drag a deal to **Won** (enter final BDT value) or **Lost** (choose a loss reason), then reopen it as Admin with a `reopenReason` and inspect **Stage history**.
+   - Open the **Quotation** tab, edit line items/discount/VAT, preview the formal quote sheet, and click **Sync Total to Deal** to update deal value and attach a real `.csv` quote sheet.
+6. **Meetings Interactive Calendar (`/meetings`):** Click any empty slot on the weekly grid, use the quick duration (`30m` / `1 hr`) and location chips (`Google Meet`, `Client Office`), schedule the meeting, then click the booked card to log its outcome.
+7. **Live Reports (`/reports`):** Verify Pipeline Stage Bar Chart, Lead Sources Donut, Conversion Rate, Sales by Rep, Sales by Team, Lost Reasons, and Activity Summary reflect your live changes.
+8. **Admin Governance (`/users`, `/pipelines`, `/custom-fields`, `/automations`, `/audit`, `/trash`, `/settings`):** Create a custom field or automation rule, verify it appears immediately in the **Immutable Audit Log**, and test soft-delete & restore in **Trash**.
+
+---
+
+## 4. Troubleshooting Quick Reference
+
+| Issue | Cause & Fix |
 |---|---|
-| `bcec15a` | Active-tree hygiene, production entrypoints and private fixtures |
-| `2015487` | Auth, ownership, money, reporting, import and worker correctness |
-| `6b73afa` | Separate demo and API builds, live lead/sales/work workspaces and browser suite |
-| `e219a6f` | Company and contact creation, editing and scoped relationship navigation |
-| `0b49cb5` | Deal reopen reason, stale-update protection, and prior-close audit |
+| `Port 5173 is already in use` | Another local dev server occupies `5173`. Run Vite on `--port 3000` (already whitelisted in backend dev CORS). |
+| Text looks wrong after editing `tailwind.config.js` | Restart the Vite dev server (`Ctrl+C` and re-run `npm run dev`) so PostCSS reloads the updated Tailwind config, then hard-refresh (`Ctrl+Shift+R`). |
+| `403 Origin not allowed by CORS` | Use `http://127.0.0.1:3000`, `http://localhost:3000`, `http://127.0.0.1:5173`, or `http://localhost:5173` (or pass `APP_ORIGIN=<your-url>` to the backend). |
+| `409 VERSION_CONFLICT` on save | Another request updated the record first; reload the page to fetch the latest `version` and re-save. |
+| Offline Demo needed without MySQL | Run `VITE_CRM_DATA_MODE=demo npm run dev -- --host 127.0.0.1 --port 5174 --strictPort`. |
 
-## Inspect the branch
+---
 
-```bash
-git status --short --branch
-git rev-parse HEAD
-git log --oneline d4fbe30485bfe4751a083651f6505654539eaffb..HEAD
-git diff --stat d4fbe30485bfe4751a083651f6505654539eaffb..HEAD
-git diff --check d4fbe30485bfe4751a083651f6505654539eaffb..HEAD
-```
+## 5. Complete V2 Commit Milestones
 
-Review the untracking commit by path names because historical blobs may contain sensitive data. [Security checklist](SECURITY_AND_RELEASE_CHECKLIST.md)
+| Commit | Summary |
+|---|---|
+| `bcec15a` | Active-tree secret/upload hygiene, fixed built API & worker entrypoints, private disposable MySQL fixture script |
+| `2015487` | Auth/CSRF hardening, ownership scoping, `DECIMAL(18,2)` money, reporting, import, and SQL worker correctness |
+| `6b73afa` | Separate API (`LiveApp`) & Demo (`DemoApp`) builds, live lead/sales/work workspaces, and browser test suite |
+| `e219a6f` | Scoped company & contact creation, versioned editing, and relationship drill-downs |
+| `0b49cb5` | Deal reopen reason, optimistic stale-update protection, and preserved prior-close audit |
+| `0219b57` | Connected SVG charts, 7 live reports, Deals Kanban + Quotation Builder, live attachments, Contact Merge, and Company Org Chart |
+| `8787e6c` | Connected live Activities, Users/Teams/Targets, Pipelines, Custom Fields, Automations, Audit Log, 30-Day Trash, and Settings |
+| `1c8073c` | Enabled class-based `darkMode: 'class'` in `tailwind.config.js` for consistent Light/Dark contrast |
+| `7afbcb6` | Connected interactive Weekly Meetings Calendar Grid and dev-only preview login quick-fill |
+| `9c46dcd` | Polished Schedule Client Meeting & Outcome modals and added `.live-modal` styling for all portaled live dialogs |

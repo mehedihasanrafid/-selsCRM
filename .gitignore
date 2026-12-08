@@ -1,13 +1,19 @@
 node_modules
 dist
 dist-ssr
+coverage
 *.local
+*.log
+*.tsbuildinfo
 .vscode
 .DS_Store
 
 .env
 .env.*
 !.env.example
-/server/storage/uploads/
+/server/storage/
 /failed_rows_*.csv
 /.review/
+/.agents/
+/.aws/
+/.codex/
