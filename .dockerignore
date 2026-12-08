@@ -1,7 +1,8 @@
 .git
 **/node_modules
 **/.env*
+!**/.env.example
 **/dist
 .review
-server
+backend
 failed_rows_*.csv

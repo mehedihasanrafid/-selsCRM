@@ -26,7 +26,7 @@ import {
   SEED_CUSTOM_FIELDS,
   SEED_AUTOMATIONS,
   SEED_AUDIT_LOGS,
-} from '../../src/data/seeds';
+} from './seed-data';
 
 const DEFAULT_DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || 'Password123!';
 

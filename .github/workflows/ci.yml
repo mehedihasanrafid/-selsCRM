@@ -36,13 +36,14 @@ jobs:
           node-version: 22
 
       - name: Install & Verify Frontend
+        working-directory: ./frontend
         run: |
           npm ci
           npm test
           npm run build
 
       - name: Install, Migrate, Seed & Test Backend (MySQL 8.0 InnoDB)
-        working-directory: ./server
+        working-directory: ./backend
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: 3307
