@@ -1,6 +1,6 @@
 # SalesDesk CRM V2 continuation
 
-Resume `feature/salesdesk-crm-v2`. The verified base is `d4fbe30485bfe4751a083651f6505654539eaffb`. Start with `git status --short --branch`, `git log -6 --oneline` and the [implementation tracker](docs/v2/IMPLEMENTATION_TRACKER.md). Preserve local work and the current branch. Continue with focused local commits. The owner controls merges, pushes, credential rotation and deployment.
+Resume `master`. Start with `git status --short --branch`, `git log -6 --oneline` and the [implementation tracker](docs/v2/IMPLEMENTATION_TRACKER.md). Preserve local work and the current branch. Continue with focused local commits. The owner controls merges, pushes, credential rotation and deployment.
 
 Follow the [review handoff](docs/v2/REVIEW_HANDOFF.md) for safe fixtures and preview. Keep all mutations and tests on the private MySQL fixture and avoid reading tracked historical secrets or ignored local working files. Start with the actual code and relevant test files. The broader audit is historical context.
 
