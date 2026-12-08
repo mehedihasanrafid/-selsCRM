@@ -43,6 +43,7 @@ import { errorMessage, LoadState } from './resource';
 
 import { Modal } from '../../shared/ui/Modal';
 import CommandSearch from './CommandSearch';
+import LiveNotificationBell from '../../features/notifications/components/LiveNotificationBell';
 const Notifications = lazy(
   () => import('../../features/notifications/pages/LiveNotifications'),
 );
@@ -406,6 +407,7 @@ function Workspace() {
           </span>
           <div>
             <CommandSearch />
+            <LiveNotificationBell />
             <button
               onClick={toggleDarkMode}
               aria-label={darkMode ? 'Use light theme' : 'Use dark theme'}

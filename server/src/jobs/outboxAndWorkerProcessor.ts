@@ -220,15 +220,56 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
     return;
   }
 
+  if (eventType === 'TASK_ASSIGNED') {
+    if (payload.recipientId && payload.recipientId !== payload.actorId) {
+      const taskRow = await queryOne<any>(
+        pool,
+        `SELECT t.id, u.status AS assignee_status
+         FROM tasks t
+         INNER JOIN users u ON u.id = t.assignee_id
+         WHERE t.id = ? AND t.assignee_id = ? AND u.status = 'active'
+         LIMIT 1`,
+        [payload.taskId, payload.recipientId]
+      );
+      if (taskRow) {
+        const dedupKey = `assign_task:${payload.taskId}:${payload.recipientId}:${eventRow.id}`;
+        await executeSql(
+          pool,
+          `INSERT IGNORE INTO notifications
+            (id, recipient_id, title, message, type, link, entity_type, entity_id, is_read, dedup_key)
+           VALUES (?, ?, 'New task assigned to you', ?, 'assignment', '/tasks', 'task', ?, 0, ?)`,
+          [
+            `notif-${crypto.randomUUID()}`,
+            payload.recipientId,
+            `"${payload.taskTitle}" (due ${payload.dueDate} ${payload.dueTime} Dhaka) assigned by ${
+              payload.actorName || 'Manager'
+            }.`,
+            payload.taskId,
+            dedupKey,
+          ]
+        );
+      }
+    }
+    return;
+  }
+
   if (eventType === 'DEAL_ASSIGNED') {
     if (payload.recipientId && payload.recipientId !== payload.actorId) {
-      const recipient = await queryOne<any>(
+      const dealRow = await queryOne<any>(
         pool,
-        `SELECT id, status FROM users WHERE id = ? AND status = 'active' LIMIT 1`,
-        [payload.recipientId]
+        `SELECT d.id
+         FROM deals d
+         INNER JOIN users u ON u.id = d.owner_id
+         WHERE d.id = ? AND d.deleted_at IS NULL AND d.owner_id = ? AND u.status = 'active'
+         LIMIT 1`,
+        [payload.dealId, payload.recipientId]
       );
-      if (recipient) {
+      if (dealRow) {
         const dedupKey = `assign_deal:${payload.dealId}:${payload.recipientId}:${eventRow.id}`;
+        const valLabel =
+          payload.valueDecimal && payload.valueDecimal !== 'Unvalued'
+            ? `৳ ${payload.valueDecimal}`
+            : 'Unvalued';
         await executeSql(
           pool,
           `INSERT IGNORE INTO notifications
@@ -236,9 +277,48 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
            VALUES (?, ?, ?, ?, 'assignment', ?, 'deal', ?, 0, ?)`,
           [
             `notif-${crypto.randomUUID()}`,
-            recipient.id,
+            payload.recipientId,
             'Deal assigned to you',
-            `${payload.dealTitle} (৳ ${payload.valueDecimal}) assigned by ${payload.actorName}.`,
+            `${payload.dealTitle} (${valLabel}) assigned by ${payload.actorName}.`,
+            `/deals/${payload.dealId}`,
+            payload.dealId,
+            dedupKey,
+          ]
+        );
+      }
+    }
+    return;
+  }
+
+  if (eventType === 'DEAL_STAGE_ALERT') {
+    if (payload.recipientId && payload.recipientId !== payload.actorId) {
+      const dealRow = await queryOne<any>(
+        pool,
+        `SELECT d.id
+         FROM deals d
+         INNER JOIN users u ON u.id = d.owner_id
+         WHERE d.id = ? AND d.deleted_at IS NULL AND d.owner_id = ? AND u.status = 'active'
+         LIMIT 1`,
+        [payload.dealId, payload.recipientId]
+      );
+      if (dealRow) {
+        const dedupKey = `deal_stage:${payload.dealId}:${payload.recipientId}:${eventRow.id}`;
+        const title = payload.isReopen
+          ? 'Closed deal reopened'
+          : 'Deal stage updated';
+        const reasonNote = payload.reopenReason
+          ? ` — Reason: ${payload.reopenReason}`
+          : '';
+        await executeSql(
+          pool,
+          `INSERT IGNORE INTO notifications
+            (id, recipient_id, title, message, type, link, entity_type, entity_id, is_read, dedup_key)
+           VALUES (?, ?, ?, ?, 'system', ?, 'deal', ?, 0, ?)`,
+          [
+            `notif-${crypto.randomUUID()}`,
+            payload.recipientId,
+            title,
+            `${payload.actorName} moved "${payload.dealTitle}" from ${payload.fromStageName} to ${payload.toStageName}${reasonNote}.`,
             `/deals/${payload.dealId}`,
             payload.dealId,
             dedupKey,
@@ -361,6 +441,37 @@ export async function processSingleOutboxEvent(eventRow: any): Promise<void> {
                 deal.id,
                 deal.title,
                 deal.id,
+              ]
+            );
+
+            const reminderMs = Math.max(Date.now(), dueAt.getTime() - 30 * 60 * 1000);
+            await executeSql(
+              pool,
+              `INSERT INTO outbox_events (id, event_type, payload_json, status, available_at)
+               VALUES (?, 'TASK_REMINDER_SCHEDULE', ?, 'pending', ?)`,
+              [
+                `outbox-${crypto.randomUUID()}`,
+                JSON.stringify({
+                  taskId,
+                  scheduleVersion: 1,
+                  assigneeId: deal.owner_id,
+                  dueAt: dueAt.toISOString(),
+                }),
+                new Date(reminderMs),
+              ]
+            );
+
+            await executeSql(
+              pool,
+              `INSERT IGNORE INTO notifications
+                (id, recipient_id, title, message, type, link, entity_type, entity_id, is_read, dedup_key)
+               VALUES (?, ?, 'Automated follow-up scheduled', ?, 'system', '/tasks', 'task', ?, 0, ?)`,
+              [
+                `notif-${crypto.randomUUID()}`,
+                deal.owner_id,
+                `Follow-up task created for "${deal.title}" (due ${dueDate} ${dueTime} Dhaka).`,
+                taskId,
+                `${execKey}:notif`,
               ]
             );
           }

@@ -752,7 +752,7 @@ pipelinesDealsRouter.post('/deals', requireAuth, async (req, res, next) => {
           actorName: actor.user.name,
           dealId,
           dealTitle: title,
-          valueDecimal: valDec,
+          valueDecimal: valDec ?? 'Unvalued',
         });
       }
 
@@ -1147,6 +1147,20 @@ async function transitionOrUpdateDealInTx(
       actorId: actor.user.id,
       version: Number(existing.version) + 1,
     });
+
+    if (nextOwnerId !== actor.user.id && nextOwnerId === existing.owner_id) {
+      await enqueueOutboxEvent(conn, 'DEAL_STAGE_ALERT', {
+        recipientId: nextOwnerId,
+        actorId: actor.user.id,
+        actorName: actor.user.name,
+        dealId,
+        dealTitle: nextTitle,
+        fromStageName: existing.current_stage_name,
+        toStageName: toStageDisplay,
+        isReopen: Boolean(isReopenFlag),
+        reopenReason: reopening ? reopenReason : undefined,
+      });
+    }
   } else {
     await writeAuditLog(conn, {
       actorId: actor.user.id,
@@ -1159,6 +1173,17 @@ async function transitionOrUpdateDealInTx(
       oldValue: String(existing.value),
       newValue: nextValDec,
       requestId,
+    });
+  }
+
+  if (nextOwnerId !== existing.owner_id && nextOwnerId !== actor.user.id) {
+    await enqueueOutboxEvent(conn, 'DEAL_ASSIGNED', {
+      recipientId: nextOwnerId,
+      actorId: actor.user.id,
+      actorName: actor.user.name,
+      dealId,
+      dealTitle: nextTitle,
+      valueDecimal: nextValDec ?? 'Unvalued',
     });
   }
 

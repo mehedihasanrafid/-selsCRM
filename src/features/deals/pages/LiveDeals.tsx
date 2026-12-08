@@ -29,6 +29,7 @@ import {
 } from '../../../types';
 import { DealKanbanBoard } from '../components/DealKanbanBoard';
 import { DealPipelineSummary } from '../components/DealPipelineSummary';
+import { emitNotificationsChanged } from '../../notifications/components/LiveNotificationBell';
 import { DealCloseModals } from '../components/DealCloseModals';
 import {
   DealQuotationBuilder,
@@ -198,6 +199,7 @@ function DealsWorkspace({ user }: { user: User }) {
       });
       setNotice(`Moved "${deal.title}" to ${targetStage.name}.`);
       bump((n) => n + 1);
+      emitNotificationsChanged();
     } catch (err) {
       setActionError(errorMessage(err));
     } finally {
@@ -219,6 +221,7 @@ function DealsWorkspace({ user }: { user: User }) {
       setNotice(`Closed "${dealToClose.title}" as Won.`);
       setDealToClose(null);
       bump((n) => n + 1);
+      emitNotificationsChanged();
     } catch (err) {
       setActionError(errorMessage(err));
     } finally {
@@ -239,6 +242,7 @@ function DealsWorkspace({ user }: { user: User }) {
       setNotice(`Marked "${dealToClose.title}" as Lost (${lossReason}).`);
       setDealToClose(null);
       bump((n) => n + 1);
+      emitNotificationsChanged();
     } catch (err) {
       setActionError(errorMessage(err));
     } finally {
@@ -272,6 +276,7 @@ function DealsWorkspace({ user }: { user: User }) {
       );
       setReopenTarget(null);
       bump((n) => n + 1);
+      emitNotificationsChanged();
     } catch (err) {
       setActionError(errorMessage(err));
     } finally {
@@ -304,6 +309,7 @@ function DealsWorkspace({ user }: { user: User }) {
       setCreateStageId(null);
       setNotice('Created new opportunity.');
       bump((n) => n + 1);
+      emitNotificationsChanged();
     } catch (err) {
       setActionError(errorMessage(err));
     } finally {
@@ -698,6 +704,7 @@ function DealTransition({
         },
       });
       refresh();
+      emitNotificationsChanged();
     } catch (err) {
       fail(errorMessage(err));
     } finally {
@@ -862,6 +869,7 @@ function DealDetail({ user }: { user: User }) {
       setEditing(false);
       setNotice('Updated deal details.');
       bump((n) => n + 1);
+      emitNotificationsChanged();
     } catch (err) {
       setFailure(errorMessage(err));
     } finally {

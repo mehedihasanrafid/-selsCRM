@@ -54,8 +54,10 @@ export async function writeAuditLog(executor: DbExecutor, input: AuditLogInput):
 
 export type OutboxEventType =
   | 'TASK_REMINDER_SCHEDULE'
+  | 'TASK_ASSIGNED'
   | 'LEAD_ASSIGNED'
   | 'DEAL_ASSIGNED'
+  | 'DEAL_STAGE_ALERT'
   | 'ACTIVITY_MENTIONS'
   | 'IMPORT_JOB_QUEUED'
   | 'EXPORT_JOB_QUEUED'

@@ -580,6 +580,18 @@ dailyWorkRouter.post('/tasks', requireAuth, async (req, res, next) => {
         );
       }
 
+      if (assigneeId !== actor.user.id) {
+        await enqueueOutboxEvent(conn, 'TASK_ASSIGNED', {
+          taskId,
+          taskTitle: title,
+          dueDate,
+          dueTime,
+          recipientId: assigneeId,
+          actorId: actor.user.id,
+          actorName: actor.user.name,
+        });
+      }
+
       await writeAuditLog(conn, {
         actorId: actor.user.id,
         actorName: actor.user.name,
@@ -726,6 +738,18 @@ dailyWorkRouter.patch('/tasks/:id', requireAuth, async (req, res, next) => {
             new Date(reminderMs)
           );
         }
+      }
+
+      if (nextAssigneeId !== existing.assignee_id && nextAssigneeId !== actor.user.id) {
+        await enqueueOutboxEvent(conn, 'TASK_ASSIGNED', {
+          taskId,
+          taskTitle: nextTitle,
+          dueDate: nextDate,
+          dueTime: nextTime,
+          recipientId: nextAssigneeId,
+          actorId: actor.user.id,
+          actorName: actor.user.name,
+        });
       }
 
       const row = await queryOne<any>(

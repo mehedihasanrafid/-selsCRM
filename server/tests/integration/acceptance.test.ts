@@ -1147,6 +1147,126 @@ describe('SalesDesk CRM Backend — Complete 26-Category Acceptance & Integratio
     assert.deepEqual(emptyDeals, []);
   });
 
+  it('delivers task assignment, deal reassignment, and non-owner deal reopen notifications', async () => {
+    const adminAuth = `Bearer ${adminSession.token}`;
+    const managerAuth = `Bearer ${managerAlphaSession.token}`;
+    const alphaAuth = `Bearer ${execAlphaSession.token}`;
+    const betaAuth = `Bearer ${execBetaSession.token}`;
+
+    // 1. Manager assigns a task to Executive Alpha -> TASK_ASSIGNED notification
+    await request(app)
+      .post('/api/v1/tasks')
+      .set('Authorization', managerAuth)
+      .send({
+        title: 'Prepare revised SLA deck',
+        dueDate: '2026-12-22',
+        dueTime: '14:30',
+        priority: 'high',
+        assigneeId: execAlphaSession.user.id,
+      })
+      .expect(201);
+
+    await runWorkerCycleOnce();
+
+    const alphaAssignments = (
+      await request(app)
+        .get('/api/v1/notifications?type=assignment')
+        .set('Authorization', alphaAuth)
+        .expect(200)
+    ).body.data as Array<{ title: string; message: string; link?: string }>;
+    assert.ok(
+      alphaAssignments.some(
+        (n) =>
+          n.title === 'New task assigned to you' &&
+          n.message.includes('Prepare revised SLA deck') &&
+          n.link === '/tasks',
+      ),
+    );
+
+    // 2. Executive Alpha creates deal, Admin closes Won & reopens to Proposal Sent -> DEAL_STAGE_ALERT + follow-up reminder
+    const createdDeal = (
+      await request(app)
+        .post('/api/v1/deals')
+        .set('Authorization', alphaAuth)
+        .send({
+          title: 'Notification Workflow Deal',
+          pipelineId: 'pipe-1',
+          stageId: 'stage-contacted',
+          companyId: 'comp-2',
+          companyName: 'Skyline Group',
+          contactId: 'cnt-2',
+          contactName: 'Nusrat Jahan',
+          value: '500000',
+          expectedClose: '2026-12-24',
+        })
+        .expect(201)
+    ).body.data;
+
+    const wonDeal = (
+      await request(app)
+        .post(`/api/v1/deals/${createdDeal.id}/won`)
+        .set('Authorization', adminAuth)
+        .send({ value: '500000', version: createdDeal.version })
+        .expect(200)
+    ).body.data;
+
+    const reopenedDeal = (
+      await request(app)
+        .post(`/api/v1/deals/${createdDeal.id}/stage`)
+        .set('Authorization', adminAuth)
+        .send({
+          stageId: 'stage-proposal',
+          reopenReason: 'Customer requested scope add-on',
+          version: wonDeal.version,
+        })
+        .expect(200)
+    ).body.data;
+
+    await runWorkerCycleOnce();
+
+    const alphaSystem = (
+      await request(app)
+        .get('/api/v1/notifications?type=system')
+        .set('Authorization', alphaAuth)
+        .expect(200)
+    ).body.data as Array<{ title: string; message: string; link?: string }>;
+    assert.ok(
+      alphaSystem.some(
+        (n) =>
+          n.title === 'Closed deal reopened' &&
+          n.link === `/deals/${createdDeal.id}` &&
+          n.message.includes('Customer requested scope add-on'),
+      ),
+    );
+
+    // 3. Admin reassigns deal via PATCH /deals/:id to Executive Beta -> DEAL_ASSIGNED notification
+    await request(app)
+      .patch(`/api/v1/deals/${createdDeal.id}`)
+      .set('Authorization', adminAuth)
+      .send({
+        ownerId: execBetaSession.user.id,
+        version: reopenedDeal.version,
+      })
+      .expect(200);
+
+    await runWorkerCycleOnce();
+
+    const betaAssignments = (
+      await request(app)
+        .get('/api/v1/notifications?type=assignment')
+        .set('Authorization', betaAuth)
+        .expect(200)
+    ).body.data as Array<{ title: string; message: string; link?: string }>;
+    assert.ok(
+      betaAssignments.some(
+        (n) =>
+          n.title === 'Deal assigned to you' &&
+          n.message.includes('Notification Workflow Deal') &&
+          n.link === `/deals/${createdDeal.id}`,
+      ),
+    );
+  });
+
   it('rotates password and CSRF atomically and rejects revoked and expired sessions', async () => {
     const email = 'mitu@salesdesk.com';
     const current = await loginAs(email);

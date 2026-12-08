@@ -21,6 +21,7 @@ import { CustomField, Lead, User } from '../../../types';
 import { CustomFieldsFormSection } from '../../../shared/ui/CustomFieldsFormSection';
 import { Select, TextInput } from '../../../shared/ui/Input';
 import { LEAD_SOURCES, LEAD_STATUSES } from '../model/leadFilters';
+import { emitNotificationsChanged } from '../../notifications/components/LiveNotificationBell';
 
 type LiveLead = Lead & {
   convertedDealId?: string;
@@ -250,6 +251,7 @@ function Editor({ user, lead }: { user: User; lead?: LiveLead }) {
         lead ? '/leads/' + lead.id : '/leads',
         { method: lead ? 'PATCH' : 'POST', body },
       );
+      emitNotificationsChanged();
       navigate('/leads/' + data.id + search, { replace: true });
     } catch (e) {
       setError(errorMessage(e));
@@ -396,6 +398,7 @@ function Detail({ user, edit = false }: { user: User; edit?: boolean }) {
         },
       });
       refresh((n) => n + 1);
+      emitNotificationsChanged();
     } catch (e) {
       fail(errorMessage(e));
     } finally {

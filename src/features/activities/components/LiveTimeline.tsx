@@ -5,8 +5,9 @@ import {
   LoadState,
   useResource,
 } from '../../../app/live/resource';
-import { Activity } from '../../../types';
+import { Activity, User } from '../../../types';
 import { dhakaDateKey } from '../../../shared/utils/dates';
+import { emitNotificationsChanged } from '../../notifications/components/LiveNotificationBell';
 
 export default function LiveTimeline({
   type,
@@ -18,8 +19,10 @@ export default function LiveTimeline({
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState(1);
   const [mode, setMode] = useState('');
+  const [details, setDetails] = useState('');
   const [saving, busy] = useState(false);
   const [message, feedback] = useState('');
+  const assignees = useResource<User[]>('/lookups/assignees', 0);
   const events = useResource<Activity[]>(
     '/activities?entityType=' +
       type +
@@ -45,8 +48,10 @@ export default function LiveTimeline({
         },
       });
       setMode('');
+      setDetails('');
       setPage(1);
       setRevision((n) => n + 1);
+      emitNotificationsChanged();
       feedback(task ? 'Follow-up scheduled.' : 'Activity recorded.');
     } catch (e) {
       feedback(errorMessage(e));
@@ -104,8 +109,49 @@ export default function LiveTimeline({
               <>
                 <label>
                   Details
-                  <textarea name="description" required />
+                  <textarea
+                    name="description"
+                    required
+                    value={details}
+                    onChange={(e) => setDetails(e.target.value)}
+                  />
                 </label>
+                {assignees.result && assignees.result.data.length > 0 && (
+                  <div
+                    className="bar"
+                    style={{ gap: 6, marginTop: 4, flexWrap: 'wrap' }}
+                  >
+                    <span className="subtle" style={{ fontSize: 12 }}>
+                      Mention teammate:
+                    </span>
+                    {assignees.result.data.slice(0, 8).map((u) => {
+                      const handle = u.email.split('@')[0];
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          title={`${u.name} (${u.email})`}
+                          style={{
+                            minHeight: 26,
+                            padding: '2px 8px',
+                            fontSize: 12,
+                          }}
+                          onClick={() =>
+                            setDetails((prev) =>
+                              !prev.trim()
+                                ? '@' + handle + ' '
+                                : prev.endsWith(' ')
+                                  ? prev + '@' + handle + ' '
+                                  : prev + ' @' + handle + ' ',
+                            )
+                          }
+                        >
+                          @{handle}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 {mode === 'call' && (
                   <label>
                     Call outcome

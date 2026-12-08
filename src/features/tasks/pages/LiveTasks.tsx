@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Task } from '../../../types';
+import { Task, User } from '../../../types';
 import {
   errorMessage,
   LoadState,
@@ -9,6 +9,7 @@ import {
 import { apiRequest } from '../../../services/api/apiClient';
 import { dhakaDateKey } from '../../../shared/utils/dates';
 import { TaskRow } from '../../dashboard/pages/LiveDay';
+import { emitNotificationsChanged } from '../../notifications/components/LiveNotificationBell';
 
 export default function LiveTasks() {
   const [params, set] = useSearchParams();
@@ -18,6 +19,7 @@ export default function LiveTasks() {
   const [pending, busy] = useState(false);
   const [message, fail] = useState('');
   const today = dhakaDateKey(new Date());
+  const assignees = useResource<User[]>('/lookups/assignees', 0);
   const { result, error } = useResource<Task[]>(
     '/tasks?status=' +
       encodeURIComponent(
@@ -37,12 +39,16 @@ export default function LiveTasks() {
     busy(true);
     fail('');
     try {
+      const raw = Object.fromEntries(new FormData(e.currentTarget));
+      const body = { ...raw };
+      if (!body.assigneeId) delete body.assigneeId;
       await apiRequest('/tasks', {
         method: 'POST',
-        body: Object.fromEntries(new FormData(e.currentTarget)),
+        body,
       });
       create(false);
       refresh((n) => n + 1);
+      emitNotificationsChanged();
       set({ view: 'all' });
     } catch (e) {
       fail(errorMessage(e));
@@ -87,6 +93,19 @@ export default function LiveTasks() {
                   <option>high</option>
                 </select>
               </label>
+              {assignees.result && assignees.result.data.length > 0 && (
+                <label>
+                  Assignee
+                  <select name="assigneeId" defaultValue="">
+                    <option value="">Myself (default)</option>
+                    {assignees.result.data.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.role})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
             {message && <p role="alert">{message}</p>}
             <button className="primary">Save task</button>

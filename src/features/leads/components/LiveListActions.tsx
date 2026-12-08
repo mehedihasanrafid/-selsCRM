@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { apiEndpoint, apiRequest } from '../../../services/api/apiClient';
 import { errorMessage } from '../../../app/live/resource';
 import { Lead, User } from '../../../types';
+import { emitNotificationsChanged } from '../../notifications/components/LiveNotificationBell';
 
 export function ListActions({
   filters,
@@ -62,6 +63,7 @@ export function ListActions({
         },
       });
       feedback('Assigned ' + selection.length + ' leads.');
+      emitNotificationsChanged();
       refresh();
     } catch (e) {
       feedback(errorMessage(e));
