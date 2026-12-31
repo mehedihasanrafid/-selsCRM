@@ -18,6 +18,8 @@ Admins see everything, managers see their team, and executives see their own rec
 
 **How it works:** the React app in `frontend/` calls the Express API in `backend/`. The API checks the user's session and permissions, then saves to MySQL 8. A separate worker sends reminders and notifications and runs automations.
 
+**Online demo:** [sels-crm.vercel.app](https://sels-crm.vercel.app) uses made-up data and runs only in your browser. It has no real backend or database, and its screens can differ from the full V2 app.
+
 **Status:** V2 is the main application and works locally with sample data. It is not yet approved for production; see [Future Improvements](#future-improvements).
 
 ---
