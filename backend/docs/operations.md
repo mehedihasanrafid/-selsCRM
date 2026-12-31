@@ -1,13 +1,12 @@
 # SalesDesk CRM — Operations, Docker, Backup/Restore & Deployment Guide
 
-For the V2 review branch, use the isolated commands in the [review handoff](../../docs/v2/REVIEW_HANDOFF.md). The setup below describes the earlier checkout.
+For the V2 review branch, use the isolated commands in the [review handoff](../../docs/v2/REVIEW_HANDOFF.md). Commands below run from the repository root unless noted.
 
 ## 1. One-Command Docker Compose Startup
 
 To start the entire stack (Frontend Web, Express API, Background Worker, MySQL 8.0 InnoDB, Redis 7, and Mailpit local SMTP catcher) on a fresh machine:
 
 ```bash
-cd "/home/mehedi/Desktop/ selsCRM"
 docker compose up --build
 ```
 
@@ -18,7 +17,7 @@ docker compose up --build
 - **MySQL 8.0 Host Port**: `127.0.0.1:3308`
 - **Redis Host Port**: `127.0.0.1:6381`
 
-When `AUTO_MIGRATE_AND_SEED=true` (configured on the `api` container in `docker-compose.yml`), the API automatically runs `0001_init_salesdesk_crm/migration.sql` and seeds the database **only if the `users` table is empty** — restarts never overwrite existing data.
+When `AUTO_MIGRATE=true` (set on the `api` container in `docker-compose.yml`), the API applies pending SQL migrations at startup. It does not add demo data.
 
 ---
 
@@ -28,7 +27,7 @@ On Ubuntu Linux with system `/usr/sbin/mysqld` (MySQL 8.0) installed:
 
 ```bash
 # 1. Start local user-space MySQL (port 3307) & Redis (port 6380), apply migrations, and seed 3 teams, 25 users, and 10,018 leads:
-cd "/home/mehedi/Desktop/ selsCRM/server"
+cd backend
 npm install
 bash scripts/local-services.sh start
 npm run db:migrate
@@ -39,8 +38,9 @@ npm run dev
 # In another terminal:
 npm run dev:worker
 
-# 3. Start the Vite React frontend (port 5173):
-cd "/home/mehedi/Desktop/ selsCRM"
+# 3. Start the Vite React frontend (port 3000) from the repository root in another terminal:
+cd frontend
+npm install
 npm run dev
 ```
 
@@ -93,5 +93,5 @@ mysql --protocol=tcp -h 127.0.0.1 -P 3307 -u root < salesdesk_crm_backup_2026-11
 ```
 
 ### 4.3 Private File Upload & Artifact Retention
-- Attachments (`att_*.bin`), uploaded import sources (`imp_src_*.bin`), failed-row CSVs (`imp_err_*.bin`), and export artifacts (`exp_*.bin`) are stored outside the public web root in `STORAGE_LOCAL_DIR` (`server/storage/uploads`) with `0600` file permissions.
+- Attachments (`att_*.bin`), uploaded import sources (`imp_src_*.bin`), failed-row CSVs (`imp_err_*.bin`), and export artifacts (`exp_*.bin`) are stored outside the public web root in `STORAGE_LOCAL_DIR` (`backend/storage/uploads`) with `0600` file permissions.
 - Export artifacts automatically expire after 2 hours (`export_jobs.expires_at`), and permanently purged records remove their associated attachment binaries from disk.

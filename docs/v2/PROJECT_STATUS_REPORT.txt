@@ -4,8 +4,8 @@ SALEDESK CRM V2 — COMPLETE PROJECT STATUS & FULL HANDOVER REPORT
 Date:            2 December 2026
 Project:         SalesDesk CRM V2 (Full-Stack B2B Sales & Pipeline CRM)
 Target Region:   Bangladesh (BDT Currency, Asia/Dhaka Timezone, +880 Phones)
-Branch / Build:  feature/salesdesk-crm-v2 (9c46dcd)
-Clean Package:   /home/mehedi/Desktop/Projects/salesdesk-crm-v2
+Branch / Build:  master
+Repository:      https://github.com/mehedihasanrafid/-selsCRM
 Status:          Ready for Executive & Internal Review (Pre-Production)
 ================================================================================
 
@@ -27,7 +27,7 @@ Key Highlights:
 - Ready-to-Use Commercial Tools: Drag-and-drop Deals Kanban, Interactive BDT
   Quotation Builder, Weekly Interactive Meetings Calendar, Company Stakeholder
   Org Chart, Duplicate Contact Merge, File Attachments, and Bulk CSV/XLSX Import.
-- Proven Quality: 38/38 frontend unit tests passing, 23/23 MySQL 8 integration
+- Proven Quality: 38/38 frontend unit tests passing, 24/24 MySQL 8 integration
   tests passing, verified database backup/restore checksums, 0 accessibility
   errors on 14 desktop scans, and clean standalone packaging with 0 leaked
   secrets or legacy artifacts.
@@ -43,7 +43,7 @@ Core Architecture:
   separated from the offline fictional Demo build (DemoApp).
 - Backend: Node.js + Express 5 + TypeScript strict mode, REST API versioned
   under /api/v1 (12 domain modules, 97 operations).
-- Standalone Background Worker (server/dist/worker.js): Polls MySQL
+- Standalone Background Worker (backend/dist/worker.js): Polls MySQL
   outbox_events every 2 seconds under a SQL advisory lock to send 30-minute
   task reminders and run stale-lead scans without requiring Redis.
 - Central Error Handling: 19 structured error codes, optimistic concurrency
@@ -206,7 +206,7 @@ Workflow 3 — Setup, Offboarding & Recovery (Admin):
 React 18.3.1     -> Single-page workspace UI (LiveApp + 19 lazy-loaded routes).
 Vite 6.4.6       -> Dev server, HMR, code splitting, and API vs. Demo builds.
 Tailwind CSS 3.4 -> Utility styling + class-based Light/Dark mode.
-TypeScript 5.9.3 -> Strict typing across frontend (src/) and backend (server/).
+TypeScript 5.9.3 -> Strict typing across frontend (frontend/src/) and backend (backend/).
 React Router 6.30-> Client-side nested routing and on-demand route chunks.
 Lucide React     -> Clean vector iconography across navigation, KPIs & modals.
 Express 5.3.0    -> HTTP API server, 12 domain routers, middleware, errors.
@@ -222,8 +222,8 @@ Nodemailer 10.2  -> Reminder email delivery (capture-only DB or SMTP relay).
 Helmet & CORS    -> HTTP security headers and strict origin allowlist.
 cookie-parser    -> Parses HttpOnly session cookies.
 Pino / pino-http -> Structured JSON logs with X-Request-Id correlation.
-OpenAPI / Swagger-> OpenAPI 3.1 contract (server/docs/api.openapi.yaml).
-Vitest/Supertest -> 23 end-to-end MySQL 8 integration & 100k perf suites.
+OpenAPI / Swagger-> OpenAPI 3.1 contract (backend/docs/api.openapi.yaml).
+Vitest/Supertest -> 24 end-to-end MySQL 8 integration & 100k perf suites.
 Node Test Runner -> 38 frontend unit tests (calendar, Dhaka dates, KPIs).
 
 REQUEST FLOW:
@@ -238,7 +238,7 @@ Errors -> Centralized Error Middleware -> Structured JSON Error + requestId
 
 4. FRONTEND ROUTES & REPOSITORY STRUCTURE
 ================================================================================
-19 Live Frontend Routes (src/app/live/LiveApp.tsx):
+19 Live Frontend Routes (frontend/src/app/live/LiveApp.tsx):
   Workspace:       /dashboard, /my-day, /tasks, /meetings, /activities,
                    /notifications
   CRM:             /leads, /leads/:id, /contacts, /contacts/:id, /companies,
@@ -246,17 +246,17 @@ Errors -> Centralized Error Middleware -> Structured JSON Error + requestId
   Administration:  /users, /pipelines, /custom-fields, /automations,
                    /audit [Admin], /trash [Admin], /settings, /profile
 
-Clean Standalone Folder Layout (/home/mehedi/Desktop/Projects/salesdesk-crm-v2):
-  src/app/live/            -> LiveApp, Directory, CommandSearch, resource hook
-  src/services/api/        -> apiClient.ts (origin check, CSRF, session events)
-  src/features/            -> 15 domain feature workspaces & reusable components
-  src/shared/              -> UI kit (Modal, Input, Button, Card), SVG charts,
+Repository Layout:
+  frontend/src/app/live/     -> LiveApp, Directory, CommandSearch, resource hook
+  frontend/src/services/api/ -> apiClient.ts (origin check, CSRF, session events)
+  frontend/src/features/     -> 15 domain feature workspaces & reusable components
+  frontend/src/shared/       -> UI kit (Modal, Input, Button, Card), SVG charts,
                               Dhaka date/time & BDT formatting utilities
-  src/styles/              -> index.css (Tailwind + dark overrides) & live.css
-  server/src/              -> server.ts, app.ts, worker.ts, core/, policies/,
+  frontend/src/styles/       -> index.css (Tailwind + dark overrides) & live.css
+  backend/src/               -> server.ts, app.ts, worker.ts, core/, policies/,
                               integrations/, jobs/, middleware/, modules/ (12)
-  server/prisma/migrations -> 0001_init_salesdesk_crm, 0002_unknown_commercial
-  server/scripts/          -> disposable-test.sh (isolated MySQL 8 harness)
+  backend/prisma/migrations  -> 0001_init_salesdesk_crm, 0002_unknown_commercial
+  backend/scripts/           -> disposable-test.sh (isolated MySQL 8 harness)
   demo_leads_import.csv    -> Ready-to-upload 10-lead Bangladesh B2B sample CSV
   docs/v2/                 -> Full 13-file documentation hub + 3 clean visual
                               diagrams (diagrams/system-architecture.jpg,
@@ -420,7 +420,7 @@ Standard Error Codes (19):
 - Frontend API & Demo Builds:  PASS (0 TypeScript errors; 0 dev-preview strings
                                and 0 prefers-color-scheme: dark leaks in dist/).
 - Frontend Unit Tests:         PASS — 38 / 38 tests passing (~2.2s).
-- Backend Integration Suite:   PASS — 23 / 23 MySQL 8 acceptance tests passing
+- Backend Integration Suite:   PASS — 24 / 24 MySQL 8 acceptance tests passing
                                (~30s on private disposable MySQL 8 fixture).
 - Cross-Role Endpoint Smoke:   PASS — Admin 200 across all 11 newly wired
                                routes; Executive 403 enforced on /audit,
@@ -449,15 +449,15 @@ Initial Live JS Bundle:  72.3 kB gzip (index 47.3 kB + LiveApp 25.0 kB) +
 
 8. HOW TO RUN & TEST LOCALLY (QUICK START)
 ================================================================================
-From /home/mehedi/Desktop/Projects/salesdesk-crm-v2:
+From the repository root:
 
 1. Start Backend API (4001), Worker & Private Disposable MySQL 8 (Terminal 1):
-   SEED_DEMO_PASSWORD=PreviewV2!2026 bash server/scripts/disposable-test.sh preview
+   SEED_DEMO_PASSWORD=PreviewV2!2026 bash backend/scripts/disposable-test.sh preview
 
 2. Start Live Frontend Workspace (Terminal 2):
    VITE_CRM_DATA_MODE=api VITE_API_BASE_URL=http://127.0.0.1:4001/api/v1 \
    VITE_PREVIEW_EMAIL=admin@salesdesk.com VITE_PREVIEW_PASSWORD=PreviewV2!2026 \
-   npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
+   npm --prefix frontend run dev -- --host 127.0.0.1 --port 3000 --strictPort
 
 3. Open in Browser:
    URL:              http://127.0.0.1:3000/
@@ -466,13 +466,13 @@ From /home/mehedi/Desktop/Projects/salesdesk-crm-v2:
    Sample CSV Test:  Upload demo_leads_import.csv on /import (10 BD B2B leads)
 
 4. Run Automated Tests:
-   npm test                                    (38 frontend unit tests)
-   bash server/scripts/disposable-test.sh test (23 MySQL 8 integration tests)
-   bash server/scripts/disposable-test.sh smoke
-   bash server/scripts/disposable-test.sh restore
+   npm --prefix frontend test                                    (38 frontend unit tests)
+   bash backend/scripts/disposable-test.sh test (24 MySQL 8 integration tests)
+   bash backend/scripts/disposable-test.sh smoke
+   bash backend/scripts/disposable-test.sh restore
 
 5. Optional Offline Demo (No MySQL Needed):
-   VITE_CRM_DATA_MODE=demo npm run dev -- --host 127.0.0.1 --port 5174 --strictPort
+   VITE_CRM_DATA_MODE=demo npm --prefix frontend run dev -- --host 127.0.0.1 --port 5174 --strictPort
 
 
 9. NOT-YET-FINISHED / NEXT & REMAINING PROJECT WORK
@@ -488,11 +488,11 @@ Not-Yet-Finished / Known Pre-Production Gaps:
 - Concurrent ownership-change edge cases for direct attachment downloads and
   linked trash restore need extra regression tests.
 - Original git repository history requires owner credential rotation/review
-  (the new standalone salesdesk-crm-v2 package is completely clean).
-- Unused Redis/BullMQ dependencies remain declared in server/package.json
+  (this repository is public).
+- Unused Redis/BullMQ dependencies remain declared in backend/package.json
   (SQL outbox worker is the active transport).
-- Docker Compose, hosted CI/CD, TLS reverse proxy, and production server
-  deployment are pending target infrastructure.
+- Hosted CI passes on master. Docker Compose, TLS reverse proxy, and production
+  server deployment are pending target infrastructure.
 
 Next Essential Work:
   1. Optimize /api/v1/search on 100k leads to <= 500 ms p95.
@@ -503,9 +503,7 @@ Next Essential Work:
 
 Optional Commercial CRM Enhancements:
   - Lead Preview slide-over drawer & Card/Grid view toggle
-  - Saved Lead Views & custom table column visibility
-  - Topbar Notification Bell dropdown with live unread count badge
-  - Floating Toast notification viewport
+  - Lead views that stay saved between sessions & custom table column visibility
   - WhatsApp / Email Sales Template Picker inside live timelines
   - Bengali (bn-BD) UI localization & custom branding settings
   - Frozen monthly forecast snapshots & response SLA KPIs
@@ -515,7 +513,7 @@ Production Preparation Checklist:
   - Provision dedicated non-root MySQL 8 production DB & automated daily backups
   - Configure private cloud object storage (S3) or locked upload volume
   - Deploy HTTPS / TLS Nginx reverse proxy with APP_ORIGIN=https://<domain>
-  - Execute Docker Compose & hosted CI/CD verification on target server
+  - Execute Docker Compose verification on target server
   - Complete manual 200% browser zoom & full screen-reader accessibility pass
   - Enable centralized Pino log aggregation, uptime monitoring & alerting
 
@@ -527,8 +525,8 @@ standalone SQL outbox worker) featuring strict 3-role RBAC, session/CSRF auth,
 leads, atomic conversion, contacts/merge, companies/org-chart, Kanban deals,
 BDT quotations, weekly interactive calendar, 7 live reports, bulk CSV/XLSX
 imports, verified file attachments, full live admin workspaces, 38 passing
-frontend unit tests, and 23 passing MySQL 8 integration tests.
+frontend unit tests, and 24 passing MySQL 8 integration tests.
 
 Next focus: optimize 100k global search -> SMTP worker crash rehearsal ->
-React Router upgrade -> Docker/CI & production HTTPS deployment.
+React Router upgrade -> Docker Compose & production HTTPS deployment.
 ================================================================================

@@ -4,13 +4,13 @@
 
 | Boundary | Key files | Responsibility and coupling |
 |---|---|---|
-| UI mode and routing | [App](../../src/app/App.tsx), [live workspace](../../src/app/live/LiveApp.tsx), [demo](../../src/app/DemoApp.tsx) | Build selects one workspace. Common React, types and components. |
-| Transport | [API client](../../src/services/api/apiClient.ts), [resource hook](../../src/app/live/resource.tsx) | Constrained URL construction, promise/error handling, cancellation and refresh. |
-| API assembly | [App](../../server/src/app.ts), [middleware](../../server/src/middleware/authMiddleware.ts) | Security headers, origin checks, request ID, authentication and error responses. |
-| Domain | [Modules](../../server/src/modules/), [scope policy](../../server/src/policies/scopePolicy.ts) | Route-owned DTOs and decisions. Scope and field helpers reused. |
-| Persistence | [Database](../../server/src/core/database.ts), [migrator](../../server/src/core/migrate.ts), [audit/outbox](../../server/src/core/auditOutbox.ts) | Parameter binding, connection lifecycle, locking, audit and outbox writes. |
-| Asynchronous effects | [Worker](../../server/src/worker.ts), [processor](../../server/src/jobs/outboxAndWorkerProcessor.ts) | Advisory lease, status, retries, reminders, import and eligible automations. |
-| Files, mail and capture | [Integrations](../../server/src/integrations/), [signed intake](../../server/src/modules/website-leads/websiteLeadsRoutes.ts) | File ownership/bytes separation. Optional mail/capture. External signed lead intake. |
+| UI mode and routing | [App](../../frontend/src/app/App.tsx), [live workspace](../../frontend/src/app/live/LiveApp.tsx), [demo](../../frontend/src/app/DemoApp.tsx) | Build selects one workspace. Common React, types and components. |
+| Transport | [API client](../../frontend/src/services/api/apiClient.ts), [resource hook](../../frontend/src/app/live/resource.tsx) | Constrained URL construction, promise/error handling, cancellation and refresh. |
+| API assembly | [App](../../backend/src/app.ts), [middleware](../../backend/src/middleware/authMiddleware.ts) | Security headers, origin checks, request ID, authentication and error responses. |
+| Domain | [Modules](../../backend/src/modules/), [scope policy](../../backend/src/policies/scopePolicy.ts) | Route-owned DTOs and decisions. Scope and field helpers reused. |
+| Persistence | [Database](../../backend/src/core/database.ts), [migrator](../../backend/src/core/migrate.ts), [audit/outbox](../../backend/src/core/auditOutbox.ts) | Parameter binding, connection lifecycle, locking, audit and outbox writes. |
+| Asynchronous effects | [Worker](../../backend/src/worker.ts), [processor](../../backend/src/jobs/outboxAndWorkerProcessor.ts) | Advisory lease, status, retries, reminders, import and eligible automations. |
+| Files, mail and capture | [Integrations](../../backend/src/integrations/), [signed intake](../../backend/src/modules/website-leads/websiteLeadsRoutes.ts) | File ownership/bytes separation. Optional mail/capture. External signed lead intake. |
 
 ![Figure A2. Component dependency view. Arrows represent calls or data reads.](diagrams/03-components.svg)
 

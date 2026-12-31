@@ -4,6 +4,24 @@ Full-stack B2B CRM tailored for Bangladesh sales teams (`BDT ৳`, `Asia/Dhaka` 
 
 ---
 
+## Project Overview
+
+SalesDesk helps a sales team manage its work in one place, from a new enquiry to a closed deal:
+
+1. **Capture leads** by hand, from a CSV/XLSX file, or from the company website. Duplicate phone numbers and emails are detected.
+2. **Follow up** with tasks, meetings, reminders, notes, and `@mentions`.
+3. **Convert** a qualified lead into a contact, company, and deal in one step.
+4. **Close deals** on a Kanban board, with quotations and required reasons for lost deals.
+5. **Review results** in dashboards, targets, and seven reports.
+
+Admins see everything, managers see their team, and executives see their own records.
+
+**How it works:** the React app in `frontend/` calls the Express API in `backend/`. The API checks the user's session and permissions, then saves to MySQL 8. A separate worker sends reminders and notifications and runs automations.
+
+**Status:** V2 is the main application and works locally with sample data. It is not yet approved for production; see [Future Improvements](#future-improvements).
+
+---
+
 ## Core Architecture & Stack
 
 | Layer | Technology & Implementation |
@@ -38,7 +56,7 @@ Full-stack B2B CRM tailored for Bangladesh sales teams (`BDT ৳`, `Asia/Dhaka` 
 .
 ├── demo_leads_import.csv            # Sample CSV for testing /import workflow
 ├── docker-compose.yml               # Container stack (Web, API, Worker, MySQL, Redis)
-├── docs/v2/                         # Detailed V2 specs, ERDs, reports & Mermaid diagrams
+├── docs/                            # v2/ specs & diagrams, project-report/ PDF & Word reports
 ├── frontend/                        # Standalone React + TypeScript + Vite SPA
 │   ├── Dockerfile                   # Multi-stage Nginx static build
 │   ├── nginx.conf
@@ -185,8 +203,32 @@ bash backend/scripts/disposable-test.sh restore
 
 ---
 
-## Complete Documentation (`docs/v2/`)
+## Future Improvements
 
+**Before production**
+- Speed up global search on 100,000 leads (`955 ms` p95 measured, target `500 ms`).
+- Test email recovery after a worker crash, before turning on live email.
+- Upgrade `react-router-dom` to clear two moderate security advisories.
+- Test access to attachments and restored records when ownership changes.
+- Verify Docker Compose, HTTPS, backups, and monitoring on the target server.
+- Review old Git history and rotate any real credential found there.
+
+**Better daily use**
+- Create a handover checklist automatically when a deal is won.
+- Add a quick lead preview and lead views that stay saved between sessions.
+
+**Later**
+- Bengali (`bn-BD`) language option and custom branding.
+- Full keyboard, screen-reader, and 200% zoom review.
+- Monthly forecast history and response-time tracking.
+
+Details: [Implementation Tracker](docs/v2/IMPLEMENTATION_TRACKER.md) and [Risk Register & Roadmap](docs/project-report/14_RISK_REGISTER_AND_ROADMAP.md).
+
+---
+
+## Complete Documentation
+
+- **[Project Report Package](docs/project-report/README.md)** — Executive and technical reports (PDF, Word, HTML), reviewed on 1 December 2026
 - **[Documentation Hub](docs/v2/README.md)** — Full index of all V2 docs & Mermaid diagrams
 - **[Boss / Executive Project Brief](docs/v2/BOSS_PROJECT_BRIEF.md)** — High-level overview, features, tech stack & structure
 - **[Features & User Workflows](docs/v2/FEATURES_AND_WORKFLOWS.md)** — Detailed role workflows & use cases

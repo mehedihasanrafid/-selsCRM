@@ -4,7 +4,7 @@
 
 ## 1. System Architecture
 
-SalesDesk CRM V2 is a **modular monolith** built around a strict separation between the client SPA (`src/app/live`), the Express 5 REST API (`server/dist/server.js`), the MySQL 8 InnoDB database (`33 domain tables + _schema_migrations`), and a standalone SQL outbox worker (`server/dist/worker.js`).
+SalesDesk CRM V2 is a **modular monolith** built around a strict separation between the client SPA (`frontend/src/app/live`), the Express 5 REST API (`backend/dist/server.js`), the MySQL 8 InnoDB database (`33 domain tables + _schema_migrations`), and a standalone SQL outbox worker (`backend/dist/worker.js`).
 
 ![SalesDesk CRM V2 — System Architecture](diagrams/system-architecture.jpg)
 
@@ -12,17 +12,17 @@ SalesDesk CRM V2 is a **modular monolith** built around a strict separation betw
 
 ![Authentication, Session & CSRF Lifecycle](diagrams/auth-csrf-lifecycle.jpg)
 
-### Core Frontend Architecture (`src/app/live` & `src/services/api`)
-- **Build-Time Mode Split (`src/app/App.tsx`):** `VITE_CRM_DATA_MODE=api` (default) lazily mounts `LiveApp.tsx` and completely tree-shakes `DemoApp.tsx`, mock seeds, and browser-only mutation handlers out of the live production bundle.
-- **Typed HTTP Client (`src/services/api/apiClient.ts`):**
+### Core Frontend Architecture (`frontend/src/app/live` & `frontend/src/services/api`)
+- **Build-Time Mode Split (`frontend/src/app/App.tsx`):** `VITE_CRM_DATA_MODE=api` (default) lazily mounts `LiveApp.tsx` and completely tree-shakes `DemoApp.tsx`, mock seeds, and browser-only mutation handlers out of the live production bundle.
+- **Typed HTTP Client (`frontend/src/services/api/apiClient.ts`):**
   - Validates `API_BASE_URL` (requires `https:` in production; allows `http:` only on `localhost`, `127.0.0.1`, `[::1]`) and blocks path traversal or protocol-relative paths (`/^\/(?!\/)/`).
   - Automatically attaches `credentials: 'include'`, `cache: 'no-store'`, `redirect: 'error'`, `X-Request-Id: crypto.randomUUID()`, and `x-csrf-token` on `POST`/`PUT`/`PATCH`/`DELETE`.
   - Dispatches `window.dispatchEvent(new Event('salesdesk-session-expired'))` on `401` (except `/auth/login`), returning the user cleanly to sign-in.
-- **Shared Resource Hook (`src/app/live/resource.tsx`):** `useResource<T>(path, revision)` manages `AbortController` cancellation on navigation/refetch, race-safe keyed state, and human-readable mapping of `403`, `404`, `VERSION_CONFLICT`, and field validation errors.
+- **Shared Resource Hook (`frontend/src/app/live/resource.tsx`):** `useResource<T>(path, revision)` manages `AbortController` cancellation on navigation/refetch, race-safe keyed state, and human-readable mapping of `403`, `404`, `VERSION_CONFLICT`, and field validation errors.
 
 ---
 
-## 2. Frontend Route Map (`src/app/live/LiveApp.tsx` — 19 Workspaces)
+## 2. Frontend Route Map (`frontend/src/app/live/LiveApp.tsx` — 19 Workspaces)
 
 | Sidebar Group | Route | Lazy Module | Primary APIs Used |
 |---|---|---|---|
@@ -59,7 +59,7 @@ SalesDesk CRM V2 is a **modular monolith** built around a strict separation betw
 | `VITE_PREVIEW_EMAIL` | *(unset)* | **Dev-only (`import.meta.env.DEV`):** optional email populated by the local preview quick-fill button. Stripped from production builds. |
 | `VITE_PREVIEW_PASSWORD` | *(unset)* | **Dev-only (`import.meta.env.DEV`):** optional throwaway fixture password for local preview quick-fill. Stripped from production builds. |
 
-### Backend Runtime Variables (`server/src/config/env.ts`)
+### Backend Runtime Variables (`backend/src/config/env.ts`)
 | Variable | Type / Default | Notes |
 |---|---|---|
 | `NODE_ENV` | `development` \| `test` \| `production` (`development`) | Enables strict production guards when set to `production`. |
@@ -82,11 +82,11 @@ SalesDesk CRM V2 is a **modular monolith** built around a strict separation betw
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` | `127.0.0.1` / `1025` / `SalesDesk CRM <no-reply@salesdesk.local>` | SMTP relay settings for live email delivery. |
 | `WEBSITE_LEAD_WEBHOOK_SECRET` | *(optional)* | Optional shared HMAC/secret for public website lead capture. |
 | `WEBSITE_LEAD_DEFAULT_TEAM_ID` | `team-alpha` | Default team for round-robin website lead assignment. |
-| `LOAD_LOCAL_ENV` | *(unset)* | Only loads `server/.env` when `NODE_ENV=development` AND `LOAD_LOCAL_ENV=true`. |
+| `LOAD_LOCAL_ENV` | *(unset)* | Only loads `backend/.env` when `NODE_ENV=development` AND `LOAD_LOCAL_ENV=true`. |
 
 ---
 
-## 4. Standard Response Envelopes & Error Catalog (`server/src/core/errors.ts`)
+## 4. Standard Response Envelopes & Error Catalog (`backend/src/core/errors.ts`)
 
 ### Success Envelope
 ```json
@@ -134,7 +134,7 @@ SalesDesk CRM V2 is a **modular monolith** built around a strict separation betw
 
 ## 5. Complete REST API Surface (`/api/v1` — 97 Operations)
 
-Full OpenAPI 3.1 document: [`server/docs/api.openapi.yaml`](../../server/docs/api.openapi.yaml).
+Full OpenAPI 3.1 document: [`backend/docs/api.openapi.yaml`](../../backend/docs/api.openapi.yaml).
 
 ### System & Health (`app.ts`)
 - `GET /health/live` — Liveness probe (no DB hit).
@@ -216,7 +216,7 @@ Full OpenAPI 3.1 document: [`server/docs/api.openapi.yaml`](../../server/docs/ap
 
 ---
 
-## 6. Standalone Outbox Worker (`server/src/worker.ts` & `jobs/outboxAndWorkerProcessor.ts`)
+## 6. Standalone Outbox Worker (`backend/src/worker.ts` & `jobs/outboxAndWorkerProcessor.ts`)
 
 - **Polling Cadence:** Runs `workerTick()` every **2,000 ms**, claiming up to **50 pending `outbox_events`** under a MySQL advisory lock.
 - **Stale Lead Automation Scan:** Executes every **15 ticks (~30 seconds)** to flag leads with no activity past threshold via deduplicated `automation_executions`.
@@ -239,4 +239,4 @@ Full OpenAPI 3.1 document: [`server/docs/api.openapi.yaml`](../../server/docs/ap
 | `mailpit` | `axllent/mailpit:v1.22.3` | `1025` (SMTP) / `8025` (Web UI) | Local development email capture. |
 | `api` | `./server/Dockerfile` (`node dist/server.js`) | `127.0.0.1:4001 -> 4001` | Express 5 REST API (`AUTO_MIGRATE=true`). |
 | `worker` | `./server/Dockerfile` (`node dist/worker.js`) | *(no HTTP port)* | Standalone SQL outbox & reminder processor. |
-| `web` | `./Dockerfile.web` (Nginx Alpine + `nginx.conf`) | `127.0.0.1:5173 -> 80` | Static React SPA serving built `dist/` with SPA fallback. |
+| `web` | `frontend/Dockerfile` (Nginx Alpine + `frontend/nginx.conf`) | `127.0.0.1:5173 -> 80` | Static React SPA serving built `dist/` with SPA fallback. |

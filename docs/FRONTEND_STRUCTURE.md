@@ -7,7 +7,7 @@ This document describes the modular React + TypeScript frontend structure of **S
 ## 1. Final Folder Structure
 
 ```text
-src/
+frontend/src/
 ├── main.tsx                                   # Application bootstrap entry point
 ├── app/
 │   ├── App.tsx                                # Top-level App component composing providers & router
@@ -206,36 +206,36 @@ src/
 
 ## 2. Main Route Entry Files
 
-All routes are declared in `src/app/AppRouter.tsx`:
+All routes are declared in `frontend/src/app/AppRouter.tsx`:
 
 | Route Path | Page Component | File Location |
 | :--- | :--- | :--- |
-| `/` & `/landing` | `LandingPage` | `src/features/landing/pages/LandingPage.tsx` |
-| `/login` | `LoginPage` | `src/features/auth/pages/LoginPage.tsx` |
-| `/dashboard` | `DashboardPage` | `src/features/dashboard/pages/DashboardPage.tsx` |
-| `/my-day` | `MyDayPage` | `src/features/dashboard/pages/MyDayPage.tsx` |
-| `/notifications` | `NotificationsPage` | `src/features/notifications/pages/NotificationsPage.tsx` |
-| `/profile` | `ProfilePage` | `src/features/profile/pages/ProfilePage.tsx` |
-| `/leads` | `LeadsPage` | `src/features/leads/pages/LeadsPage.tsx` |
-| `/leads/:id` | `LeadDetailPage` | `src/features/leads/pages/LeadDetailPage.tsx` |
-| `/contacts` | `ContactsPage` | `src/features/contacts/pages/ContactsPage.tsx` |
-| `/contacts/:id` | `ContactDetailPage` | `src/features/contacts/pages/ContactDetailPage.tsx` |
-| `/companies` | `CompaniesPage` | `src/features/companies/pages/CompaniesPage.tsx` |
-| `/companies/:id` | `CompanyDetailPage` | `src/features/companies/pages/CompanyDetailPage.tsx` |
-| `/deals` | `DealsPage` | `src/features/deals/pages/DealsPage.tsx` |
-| `/deals/:id` | `DealDetailPage` | `src/features/deals/pages/DealDetailPage.tsx` |
-| `/activities` | `ActivitiesPage` | `src/features/activities/pages/ActivitiesPage.tsx` |
-| `/tasks` | `TasksPage` | `src/features/tasks/pages/TasksPage.tsx` |
-| `/meetings` | `MeetingsPage` | `src/features/meetings/pages/MeetingsPage.tsx` |
-| `/reports` | `ReportsPage` | `src/features/reports/pages/ReportsPage.tsx` |
-| `/users` | `UsersTeamsPage` | `src/features/users-teams/pages/UsersTeamsPage.tsx` |
-| `/pipelines` | `PipelinesPage` | `src/features/pipelines/pages/PipelinesPage.tsx` |
-| `/custom-fields` | `CustomFieldsPage` | `src/features/custom-fields/pages/CustomFieldsPage.tsx` |
-| `/import` | `ImportExportPage` | `src/features/import-export/pages/ImportExportPage.tsx` |
-| `/automations` | `AutomationsPage` | `src/features/settings/pages/AutomationsPage.tsx` |
-| `/audit` | `AuditLogPage` | `src/features/settings/pages/AuditLogPage.tsx` |
-| `/trash` | `TrashPage` | `src/features/settings/pages/TrashPage.tsx` |
-| `/settings` | `SettingsPage` | `src/features/settings/pages/SettingsPage.tsx` |
+| `/` & `/landing` | `LandingPage` | `frontend/src/features/landing/pages/LandingPage.tsx` |
+| `/login` | `LoginPage` | `frontend/src/features/auth/pages/LoginPage.tsx` |
+| `/dashboard` | `DashboardPage` | `frontend/src/features/dashboard/pages/DashboardPage.tsx` |
+| `/my-day` | `MyDayPage` | `frontend/src/features/dashboard/pages/MyDayPage.tsx` |
+| `/notifications` | `NotificationsPage` | `frontend/src/features/notifications/pages/NotificationsPage.tsx` |
+| `/profile` | `ProfilePage` | `frontend/src/features/profile/pages/ProfilePage.tsx` |
+| `/leads` | `LeadsPage` | `frontend/src/features/leads/pages/LeadsPage.tsx` |
+| `/leads/:id` | `LeadDetailPage` | `frontend/src/features/leads/pages/LeadDetailPage.tsx` |
+| `/contacts` | `ContactsPage` | `frontend/src/features/contacts/pages/ContactsPage.tsx` |
+| `/contacts/:id` | `ContactDetailPage` | `frontend/src/features/contacts/pages/ContactDetailPage.tsx` |
+| `/companies` | `CompaniesPage` | `frontend/src/features/companies/pages/CompaniesPage.tsx` |
+| `/companies/:id` | `CompanyDetailPage` | `frontend/src/features/companies/pages/CompanyDetailPage.tsx` |
+| `/deals` | `DealsPage` | `frontend/src/features/deals/pages/DealsPage.tsx` |
+| `/deals/:id` | `DealDetailPage` | `frontend/src/features/deals/pages/DealDetailPage.tsx` |
+| `/activities` | `ActivitiesPage` | `frontend/src/features/activities/pages/ActivitiesPage.tsx` |
+| `/tasks` | `TasksPage` | `frontend/src/features/tasks/pages/TasksPage.tsx` |
+| `/meetings` | `MeetingsPage` | `frontend/src/features/meetings/pages/MeetingsPage.tsx` |
+| `/reports` | `ReportsPage` | `frontend/src/features/reports/pages/ReportsPage.tsx` |
+| `/users` | `UsersTeamsPage` | `frontend/src/features/users-teams/pages/UsersTeamsPage.tsx` |
+| `/pipelines` | `PipelinesPage` | `frontend/src/features/pipelines/pages/PipelinesPage.tsx` |
+| `/custom-fields` | `CustomFieldsPage` | `frontend/src/features/custom-fields/pages/CustomFieldsPage.tsx` |
+| `/import` | `ImportExportPage` | `frontend/src/features/import-export/pages/ImportExportPage.tsx` |
+| `/automations` | `AutomationsPage` | `frontend/src/features/settings/pages/AutomationsPage.tsx` |
+| `/audit` | `AuditLogPage` | `frontend/src/features/settings/pages/AuditLogPage.tsx` |
+| `/trash` | `TrashPage` | `frontend/src/features/settings/pages/TrashPage.tsx` |
+| `/settings` | `SettingsPage` | `frontend/src/features/settings/pages/SettingsPage.tsx` |
 
 ---
 
@@ -243,45 +243,45 @@ All routes are declared in `src/app/AppRouter.tsx`:
 
 | Old Path | New Path(s) |
 | :--- | :--- |
-| `src/App.tsx` | `src/app/App.tsx`, `src/app/AppProviders.tsx`, `src/app/AppRouter.tsx` |
-| `src/index.css` | `src/styles/index.css` |
-| `src/components/layout/AppShell.tsx` | `src/layouts/app-shell/AppShell.tsx`, `DesktopSidebar.tsx`, `Topbar.tsx`, `MobileNavigation.tsx`, `GlobalSearch.tsx`, `NotificationMenu.tsx`, `UserMenu.tsx`, `PersonaScopeControls.tsx`, `ToastViewport.tsx`, `hooks/useSidebarState.ts`, `hooks/useThemeMode.ts` |
-| `src/components/common/UIComponents.tsx` | `src/shared/ui/Button.tsx`, `Badge.tsx`, `Card.tsx`, `Input.tsx`, `Modal.tsx`, `Feedback.tsx`, `CustomFieldsFormSection.tsx`, `AttachmentManager.tsx`, `SalesTemplatePicker.tsx`, `index.ts` |
-| `src/components/common/Charts.tsx` | `src/shared/charts/FunnelChartSVG.tsx`, `LeadSourceDonutSVG.tsx`, `StageBarChartSVG.tsx`, `index.ts` |
-| `src/utils/formatters.ts` | `src/shared/utils/formatters.ts` |
-| `src/utils/leadViews.ts` | `src/features/leads/model/leadFilters.ts`, `src/features/leads/model/leadViewStorage.ts` |
-| `src/components/leads/LeadFilters.tsx` | `src/features/leads/components/LeadFilterControls.tsx`, `src/features/leads/components/LeadViewOverlay.tsx` |
-| `src/context/CRMContext.tsx` | `src/state/crm/CRMContext.ts`, `CRMProvider.tsx`, `useCRM.ts`, `persistence/crmStorage.ts`, `selectors/visibilitySelectors.ts`, `actions/*` |
-| `src/data/seedData.ts` | `src/data/seeds/usersTeamsSeed.ts`, `pipelinesSeed.ts`, `leadsSeed.ts`, `contactsCompaniesSeed.ts`, `dealsSeed.ts`, `activitiesTasksSeed.ts`, `systemSeed.ts`, `index.ts` |
-| `src/views/LeadsView.tsx` | `src/features/leads/pages/LeadsPage.tsx`, `pages/LeadDetailPage.tsx`, `components/*`, `hooks/*` |
-| `src/views/DealsView.tsx` | `src/features/deals/pages/DealsPage.tsx`, `pages/DealDetailPage.tsx`, `components/*` |
-| `src/views/ContactsCompaniesView.tsx` | `src/features/contacts/pages/*`, `src/features/contacts/components/*`, `src/features/companies/pages/*`, `src/features/companies/components/*` |
-| `src/views/ActivitiesTasksView.tsx` | `src/features/activities/*`, `src/features/tasks/*`, `src/features/meetings/*` |
-| `src/views/AdminViews.tsx` | `src/features/users-teams/pages/UsersTeamsPage.tsx`, `src/features/custom-fields/pages/CustomFieldsPage.tsx`, `src/features/settings/pages/AuditLogPage.tsx`, `src/features/settings/pages/TrashPage.tsx` |
-| `src/views/SettingsPipelinesView.tsx` | `src/features/pipelines/pages/PipelinesPage.tsx`, `src/features/settings/pages/AutomationsPage.tsx`, `src/features/settings/pages/SettingsPage.tsx` |
-| `src/views/AuthProfileViews.tsx` | `src/features/auth/pages/LoginPage.tsx`, `src/features/notifications/pages/NotificationsPage.tsx`, `src/features/profile/pages/ProfilePage.tsx` |
-| `src/views/DashboardView.tsx` | `src/features/dashboard/pages/DashboardPage.tsx` |
-| `src/views/MyDayView.tsx` | `src/features/dashboard/pages/MyDayPage.tsx` |
-| `src/views/ReportsView.tsx` | `src/features/reports/pages/ReportsPage.tsx` |
-| `src/views/ImportExportView.tsx` | `src/features/import-export/pages/ImportExportPage.tsx` |
-| `src/views/LandingPageView.tsx` | `src/features/landing/pages/LandingPage.tsx` |
+| `src/App.tsx` | `frontend/src/app/App.tsx`, `frontend/src/app/AppProviders.tsx`, `frontend/src/app/AppRouter.tsx` |
+| `src/index.css` | `frontend/src/styles/index.css` |
+| `src/components/layout/AppShell.tsx` | `frontend/src/layouts/app-shell/AppShell.tsx`, `DesktopSidebar.tsx`, `Topbar.tsx`, `MobileNavigation.tsx`, `GlobalSearch.tsx`, `NotificationMenu.tsx`, `UserMenu.tsx`, `PersonaScopeControls.tsx`, `ToastViewport.tsx`, `hooks/useSidebarState.ts`, `hooks/useThemeMode.ts` |
+| `src/components/common/UIComponents.tsx` | `frontend/src/shared/ui/Button.tsx`, `Badge.tsx`, `Card.tsx`, `Input.tsx`, `Modal.tsx`, `Feedback.tsx`, `CustomFieldsFormSection.tsx`, `AttachmentManager.tsx`, `SalesTemplatePicker.tsx`, `index.ts` |
+| `src/components/common/Charts.tsx` | `frontend/src/shared/charts/FunnelChartSVG.tsx`, `LeadSourceDonutSVG.tsx`, `StageBarChartSVG.tsx`, `index.ts` |
+| `src/utils/formatters.ts` | `frontend/src/shared/utils/formatters.ts` |
+| `src/utils/leadViews.ts` | `frontend/src/features/leads/model/leadFilters.ts`, `frontend/src/features/leads/model/leadViewStorage.ts` |
+| `src/components/leads/LeadFilters.tsx` | `frontend/src/features/leads/components/LeadFilterControls.tsx`, `frontend/src/features/leads/components/LeadViewOverlay.tsx` |
+| `src/context/CRMContext.tsx` | `frontend/src/state/crm/CRMContext.ts`, `CRMProvider.tsx`, `useCRM.ts`, `persistence/crmStorage.ts`, `selectors/visibilitySelectors.ts`, `actions/*` |
+| `src/data/seedData.ts` | `frontend/src/data/seeds/usersTeamsSeed.ts`, `pipelinesSeed.ts`, `leadsSeed.ts`, `contactsCompaniesSeed.ts`, `dealsSeed.ts`, `activitiesTasksSeed.ts`, `systemSeed.ts`, `index.ts` |
+| `src/views/LeadsView.tsx` | `frontend/src/features/leads/pages/LeadsPage.tsx`, `pages/LeadDetailPage.tsx`, `components/*`, `hooks/*` |
+| `src/views/DealsView.tsx` | `frontend/src/features/deals/pages/DealsPage.tsx`, `pages/DealDetailPage.tsx`, `components/*` |
+| `src/views/ContactsCompaniesView.tsx` | `frontend/src/features/contacts/pages/*`, `frontend/src/features/contacts/components/*`, `frontend/src/features/companies/pages/*`, `frontend/src/features/companies/components/*` |
+| `src/views/ActivitiesTasksView.tsx` | `frontend/src/features/activities/*`, `frontend/src/features/tasks/*`, `frontend/src/features/meetings/*` |
+| `src/views/AdminViews.tsx` | `frontend/src/features/users-teams/pages/UsersTeamsPage.tsx`, `frontend/src/features/custom-fields/pages/CustomFieldsPage.tsx`, `frontend/src/features/settings/pages/AuditLogPage.tsx`, `frontend/src/features/settings/pages/TrashPage.tsx` |
+| `src/views/SettingsPipelinesView.tsx` | `frontend/src/features/pipelines/pages/PipelinesPage.tsx`, `frontend/src/features/settings/pages/AutomationsPage.tsx`, `frontend/src/features/settings/pages/SettingsPage.tsx` |
+| `src/views/AuthProfileViews.tsx` | `frontend/src/features/auth/pages/LoginPage.tsx`, `frontend/src/features/notifications/pages/NotificationsPage.tsx`, `frontend/src/features/profile/pages/ProfilePage.tsx` |
+| `src/views/DashboardView.tsx` | `frontend/src/features/dashboard/pages/DashboardPage.tsx` |
+| `src/views/MyDayView.tsx` | `frontend/src/features/dashboard/pages/MyDayPage.tsx` |
+| `src/views/ReportsView.tsx` | `frontend/src/features/reports/pages/ReportsPage.tsx` |
+| `src/views/ImportExportView.tsx` | `frontend/src/features/import-export/pages/ImportExportPage.tsx` |
+| `src/views/LandingPageView.tsx` | `frontend/src/features/landing/pages/LandingPage.tsx` |
 
 ---
 
 ## 4. Quick Editing Guide for Common Tasks
 
 - **Where to edit the Sidebar**:
-  - Navigation links & badges: `src/config/navigation.ts`
-  - Desktop sidebar layout, collapse/expand width (`72px`/`224px`), hover preview, and DB seed footer: `src/layouts/app-shell/DesktopSidebar.tsx`
-  - Sidebar collapse state persistence (`salesdesk_v2_sidebar_collapsed`): `src/layouts/app-shell/hooks/useSidebarState.ts`
-  - Mobile drawer & bottom navigation bar: `src/layouts/app-shell/MobileNavigation.tsx`
+  - Navigation links & badges: `frontend/src/config/navigation.ts`
+  - Desktop sidebar layout, collapse/expand width (`72px`/`224px`), hover preview, and DB seed footer: `frontend/src/layouts/app-shell/DesktopSidebar.tsx`
+  - Sidebar collapse state persistence (`salesdesk_v2_sidebar_collapsed`): `frontend/src/layouts/app-shell/hooks/useSidebarState.ts`
+  - Mobile drawer & bottom navigation bar: `frontend/src/layouts/app-shell/MobileNavigation.tsx`
 
 - **Where to edit the Lead Form**:
-  - Add Lead modal form fields, +880 phone normalization, duplicate warning alert, and custom fields section: `src/features/leads/components/LeadForm.tsx`
-  - Edit Lead modal on the Lead Detail screen: `src/features/leads/pages/LeadDetailPage.tsx`
+  - Add Lead modal form fields, +880 phone normalization, duplicate warning alert, and custom fields section: `frontend/src/features/leads/components/LeadForm.tsx`
+  - Edit Lead modal on the Lead Detail screen: `frontend/src/features/leads/pages/LeadDetailPage.tsx`
 
 - **Where to edit a Deal Card**:
-  - Kanban board column headers and draggable deal cards (priority dot, BDT value, health badge, owner, expected close date, loss reason): `src/features/deals/components/DealKanbanBoard.tsx`
+  - Kanban board column headers and draggable deal cards (priority dot, BDT value, health badge, owner, expected close date, loss reason): `frontend/src/features/deals/components/DealKanbanBoard.tsx`
 
 - **Where to edit a Dashboard Panel**:
-  - KPI cards, Sales Funnel panel, Leads by Source donut panel, Target vs. Achieved card, Team Performance table, Today's Tasks panel, Recent Leads table, and Recent Activities feed: `src/features/dashboard/pages/DashboardPage.tsx`
+  - KPI cards, Sales Funnel panel, Leads by Source donut panel, Target vs. Achieved card, Team Performance table, Today's Tasks panel, Recent Leads table, and Recent Activities feed: `frontend/src/features/dashboard/pages/DashboardPage.tsx`

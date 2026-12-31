@@ -33,4 +33,4 @@ These frontend rules use the existing CRM provider, persistence and owner scopes
 
 ## Verification
 
-Run `npm test` for dashboard totals/scopes, Bangladesh dates/deadlines, lead saves and the existing saved-view filters. Run `npm run build` for TypeScript and the production build.
+Run `npm --prefix frontend test` for dashboard totals/scopes, Bangladesh dates/deadlines, lead saves and the existing saved-view filters. Run `npm --prefix frontend run build` for TypeScript and the production build.

@@ -1,6 +1,6 @@
 # Performance benchmarks
 
-These are earlier V2 lab runs on Linux with Node 24.17.0, npm 11.13.0 and MySQL 8.0.46, confirmed by reading local test evidence and recomputing percentiles. The package makes no inference about production throughput. [Harness](../../server/tests/performance/leads100k.test.ts) · [Sanitized samples](evidence/benchmark-samples.json)
+These are earlier V2 lab runs on Linux with Node 24.17.0, npm 11.13.0 and MySQL 8.0.46, confirmed by reading local test evidence and recomputing percentiles. The package makes no inference about production throughput. [Harness](../../backend/tests/performance/leads100k.test.ts) · [Sanitized samples](evidence/benchmark-samples.json)
 
 ## Table P1 Recorded results
 

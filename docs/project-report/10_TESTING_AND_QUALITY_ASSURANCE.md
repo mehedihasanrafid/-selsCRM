@@ -27,16 +27,16 @@ Verification in this package means the documentation reviewer read and reconcile
 Run new execution only in an approved disposable environment. The server helper provisions MySQL and storage and refuses unsafe seed/test targets. Original shell wrappers used locked copies under `.review/install/`.
 
 ```bash
-npm ci
-npm test
-npm run build
-npm --prefix server ci
-npm --prefix server run typecheck
-npm --prefix server run build
-bash server/scripts/disposable-test.sh test
-bash server/scripts/disposable-test.sh smoke
-bash server/scripts/disposable-test.sh restore
-bash server/scripts/disposable-test.sh perf
+npm --prefix frontend ci
+npm --prefix frontend test
+npm --prefix frontend run build
+npm --prefix backend ci
+npm --prefix backend run typecheck
+npm --prefix backend run build
+bash backend/scripts/disposable-test.sh test
+bash backend/scripts/disposable-test.sh smoke
+bash backend/scripts/disposable-test.sh restore
+bash backend/scripts/disposable-test.sh perf
 ```
 
 The browser runner requires a fresh private preview, designated loopback port and test-only password file with restrictive ownership. Use the setup and test dependency constraints in the V2 report. [Browser reproduction](../v2/TEST_AND_PERFORMANCE_REPORT.md#browser-reproduction)

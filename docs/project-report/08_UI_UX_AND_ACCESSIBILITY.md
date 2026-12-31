@@ -1,6 +1,6 @@
 # UI UX and accessibility
 
-The live shell uses a navy sidebar, semantic surface and text tokens, restrained purple emphasis, collapsing desktop navigation and a five-action mobile navbar with a More dialog. Theme styles live in [live.css](../../src/styles/live.css). Shared controls and [Modal](../../src/shared/ui/Modal.tsx) coexist with domain components. `App.tsx` and lazy routes split builds and permit individual workspaces to load on demand.
+The live shell uses a navy sidebar, semantic surface and text tokens, restrained purple emphasis, collapsing desktop navigation and a five-action mobile navbar with a More dialog. Theme styles live in [live.css](../../frontend/src/styles/live.css). Shared controls and [Modal](../../frontend/src/shared/ui/Modal.tsx) coexist with domain components. `App.tsx` and lazy routes split builds and permit individual workspaces to load on demand.
 
 | Heuristic or accessibility area | Evidence | Residual check |
 |---|---|---|

@@ -1,6 +1,6 @@
 # SalesDesk CRM V2 — Review, Local Preview & Operator Handoff
 
-This standalone V2 package (`/home/mehedi/Desktop/Projects/salesdesk-crm-v2`) corresponds to `feature/salesdesk-crm-v2` (`9c46dcd` from base `d4fbe30485bfe4751a083651f6505654539eaffb`). Everything runs safely against an isolated, private disposable MySQL 8 fixture without touching any external database.
+The current application is on `master`, with the web app in `frontend/` and the API and worker in `backend/`. Run every command below from the repository root. Everything runs safely against an isolated, private disposable MySQL 8 fixture without touching any external database.
 
 ---
 
@@ -9,9 +9,9 @@ This standalone V2 package (`/home/mehedi/Desktop/Projects/salesdesk-crm-v2`) co
 - **Required Tools:** Node.js `>=20`, npm, MySQL 8 binaries (`mysqld`, `mysql`, `mysqladmin`), `openssl`, and `curl`.
 - **Clean Install & Build:**
 ```bash
-npm ci
-npm --prefix server ci
-npm --prefix server run build
+npm --prefix frontend ci
+npm --prefix backend ci
+npm --prefix backend run build
 ```
 
 ---
@@ -20,10 +20,10 @@ npm --prefix server run build
 
 ### Terminal 1 — Backend API (`4001`), Worker & Private MySQL 8 Fixture
 ```bash
-SEED_DEMO_PASSWORD=PreviewV2!2026 bash server/scripts/disposable-test.sh preview
+SEED_DEMO_PASSWORD=PreviewV2!2026 bash backend/scripts/disposable-test.sh preview
 ```
-- Creates a private temporary Unix socket MySQL 8 instance in `/tmp/salesdesk-v2-test-*`, runs both SQL migrations, seeds **25 users across 3 teams + 268 active leads**, starts `server/dist/server.js` + `server/dist/worker.js`, and captures outbound emails locally.
-- Press `Ctrl + C` to stop the API, worker, and private MySQL cleanly.
+- Creates a private temporary Unix socket MySQL 8 instance in `/tmp/salesdesk-v2-test-*`, runs both SQL migrations, seeds **25 users across 3 teams + 268 active leads**, starts `backend/dist/server.js` + `backend/dist/worker.js`, and captures outbound emails locally.
+- Press `Ctrl + C` to stop the API, worker, and private MySQL cleanly. The script shuts MySQL down through its private socket, because AppArmor on Ubuntu can block signals to `mysqld`.
 
 ### Terminal 2 — Frontend Live Workspace (`3000` or `5173`)
 ```bash
@@ -31,9 +31,9 @@ VITE_CRM_DATA_MODE=api \
 VITE_API_BASE_URL=http://127.0.0.1:4001/api/v1 \
 VITE_PREVIEW_EMAIL=admin@salesdesk.com \
 VITE_PREVIEW_PASSWORD=PreviewV2!2026 \
-npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 3000 --strictPort
 ```
-*(Both `http://127.0.0.1:3000` and `http://127.0.0.1:5173` are allowed by dev CORS in `server/src/app.ts`.)*
+*(Both `http://127.0.0.1:3000` and `http://127.0.0.1:5173` are allowed by dev CORS in `backend/src/app.ts`.)*
 
 ### Seeded Preview Accounts (All use your chosen `SEED_DEMO_PASSWORD`, e.g. `PreviewV2!2026`)
 | Role | Email | What to Test |
@@ -65,10 +65,10 @@ npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
 | Issue | Cause & Fix |
 |---|---|
 | `Port 5173 is already in use` | Another local dev server occupies `5173`. Run Vite on `--port 3000` (already whitelisted in backend dev CORS). |
-| Text looks wrong after editing `tailwind.config.js` | Restart the Vite dev server (`Ctrl+C` and re-run `npm run dev`) so PostCSS reloads the updated Tailwind config, then hard-refresh (`Ctrl+Shift+R`). |
+| Text looks wrong after editing `tailwind.config.js` | Restart the Vite dev server (`Ctrl+C` and re-run `npm --prefix frontend run dev`) so PostCSS reloads the updated Tailwind config, then hard-refresh (`Ctrl+Shift+R`). |
 | `403 Origin not allowed by CORS` | Use `http://127.0.0.1:3000`, `http://localhost:3000`, `http://127.0.0.1:5173`, or `http://localhost:5173` (or pass `APP_ORIGIN=<your-url>` to the backend). |
 | `409 VERSION_CONFLICT` on save | Another request updated the record first; reload the page to fetch the latest `version` and re-save. |
-| Offline Demo needed without MySQL | Run `VITE_CRM_DATA_MODE=demo npm run dev -- --host 127.0.0.1 --port 5174 --strictPort`. |
+| Offline Demo needed without MySQL | Run `VITE_CRM_DATA_MODE=demo npm --prefix frontend run dev -- --host 127.0.0.1 --port 5174 --strictPort`. |
 
 ---
 
@@ -86,3 +86,5 @@ npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
 | `1c8073c` | Enabled class-based `darkMode: 'class'` in `tailwind.config.js` for consistent Light/Dark contrast |
 | `7afbcb6` | Connected interactive Weekly Meetings Calendar Grid and dev-only preview login quick-fill |
 | `9c46dcd` | Polished Schedule Client Meeting & Outcome modals and added `.live-modal` styling for all portaled live dialogs |
+| `0de3046` | Notification bell, live toast, `@mention` chips, and task/deal notification triggers |
+| `ba0788e` | Split the repository into `frontend/` and `backend/` |

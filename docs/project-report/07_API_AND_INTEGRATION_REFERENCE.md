@@ -1,6 +1,6 @@
 # API and integration reference
 
-Routes live under `/api/v1`. Runtime source is authoritative for this revision. The normalized [route inventory](evidence/api-route-inventory.md) includes literal arrays and aliases. It finds **97 operations, 58 in OpenAPI and 39 source-only operations**. It excludes framework-generated HEAD/OPTIONS. [OpenAPI](../../server/docs/api.openapi.yaml) · [Application assembly](../../server/src/app.ts#L20-L159)
+Routes live under `/api/v1`. Runtime source is authoritative for this revision. The normalized [route inventory](evidence/api-route-inventory.md) includes literal arrays and aliases. It finds **97 operations, 58 in OpenAPI and 39 source-only operations**. It excludes framework-generated HEAD/OPTIONS. [OpenAPI](../../backend/docs/api.openapi.yaml) · [Application assembly](../../backend/src/app.ts#L20-L159)
 
 | Domain | Typical operations | Integration notes |
 |---|---|---|

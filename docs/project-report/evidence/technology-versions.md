@@ -1,6 +1,6 @@
 # Technology versions
 
-Locked direct package versions at `d6c714aaefa7158b2b3aa17d74d62aed4df82465`. Declared dependencies and active runtime components need separate reading. [Frontend lock](../../../package-lock.json) · [Backend lock](../../../server/package-lock.json)
+Locked direct package versions at `d6c714aaefa7158b2b3aa17d74d62aed4df82465`. Declared dependencies and active runtime components need separate reading. [Frontend lock](../../../frontend/package-lock.json) · [Backend lock](../../../backend/package-lock.json)
 
 | Technology | Version | Layer | Purpose | Rationale | Limitation |
 |---|---|---|---|---|---|

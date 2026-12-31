@@ -20,7 +20,7 @@ The review applies authentication, session, authorization, validation, file and 
 | Audit, trash and pipeline writes | Denied where admin-gated | Denied where admin-gated | Allowed with endpoint rules | Restore dependency checks, permanent purge restrictions |
 | Host backup/restore | Outside app role | Outside app role | Outside app role | Separate DBA/platform authorization |
 
-[Scope helpers](../../server/src/policies/scopePolicy.ts#L38-L185) · [Auth middleware](../../server/src/middleware/authMiddleware.ts#L36-L107) · [Permission reference](../../server/docs/permissions.md)
+[Scope helpers](../../backend/src/policies/scopePolicy.ts#L38-L185) · [Auth middleware](../../backend/src/middleware/authMiddleware.ts#L36-L107) · [Permission reference](../../backend/docs/permissions.md)
 
 ## Controls and risk evidence
 

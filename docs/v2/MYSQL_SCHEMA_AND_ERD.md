@@ -4,9 +4,9 @@
 **Character Set / Collation:** `utf8mb4` / `utf8mb4_unicode_ci`  
 **Server Session Timezone:** `+00:00` (UTC stored in DB; business dates/windows computed in `Asia/Dhaka`, `UTC+6`)  
 **Authoritative SQL Migrations:**
-1. `server/prisma/migrations/0001_init_salesdesk_crm/migration.sql` (33 domain tables)
-2. `server/prisma/migrations/0002_unknown_commercial_values/migration.sql` (makes `leads.estimated_budget`, `deals.value`, and `deals.expected_close` nullable to distinguish undiscovered vs. `0.00`)
-3. `_schema_migrations` (created and maintained automatically by `server/src/core/migrate.ts`)
+1. `backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql` (33 domain tables)
+2. `backend/prisma/migrations/0002_unknown_commercial_values/migration.sql` (makes `leads.estimated_budget`, `deals.value`, and `deals.expected_close` nullable to distinguish undiscovered vs. `0.00`)
+3. `_schema_migrations` (created and maintained automatically by `backend/src/core/migrate.ts`)
 
 ---
 
@@ -224,13 +224,13 @@
 - `setting_key` (`VARCHAR(64) PK`), `setting_value` (`VARCHAR(255)`), `updated_by_id`, `updated_at`.
 
 #### 34. `_schema_migrations` *(Migrator Control Table)*
-- Maintained by `server/src/core/migrate.ts` to record applied migration names and timestamps idempotently.
+- Maintained by `backend/src/core/migrate.ts` to record applied migration names and timestamps idempotently.
 
 ---
 
 ## 4. Backup, Restore & Performance Operations
 
-### Verified Backup & Restore Procedure (`server/scripts/disposable-test.sh restore`)
+### Verified Backup & Restore Procedure (`backend/scripts/disposable-test.sh restore`)
 ```bash
 # Consistent InnoDB logical snapshot (no table locks)
 mysqldump --single-transaction --no-tablespaces -u "$DB_USER" -p "$DB_NAME" > backup.sql

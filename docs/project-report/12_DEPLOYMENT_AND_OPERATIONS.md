@@ -5,15 +5,15 @@
 Use the [V2 review runbook](../v2/REVIEW_HANDOFF.md). These are local review commands for fictitious data only.
 
 ```bash
-npm ci
-npm --prefix server ci
-npm --prefix server run build
-bash server/scripts/disposable-test.sh preview
+npm --prefix frontend ci
+npm --prefix backend ci
+npm --prefix backend run build
+bash backend/scripts/disposable-test.sh preview
 ```
 
 ```bash
 VITE_CRM_DATA_MODE=api VITE_API_BASE_URL=http://127.0.0.1:4001/api/v1 \
-  npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+  npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
 For the independent demo, specify `VITE_CRM_DATA_MODE=demo` on the build or dev command and use a separate port. The fixture initializes socket-only MySQL with new test storage and capture-only mail. Fixture status, SQL data and user credentials must stay out of report artifacts.
@@ -31,7 +31,7 @@ For the independent demo, specify `VITE_CRM_DATA_MODE=demo` on the build or dev 
 | Nginx and Compose | Static SPA fallback. Compose publishes a separate API port and includes MySQL, Redis and Mailpit. | TLS, origins, ingress and secret configuration need validation. Redis is not an active outbox dependency. |
 | CI | GitHub Actions definition for master/V2 and MySQL-backed build/test | Hosted run and deployment are unverified. |
 
-No environment values from historical files are used here. [Environment schema](../../server/src/config/env.ts) · [CI](../../.github/workflows/ci.yml) · [Server Dockerfile](../../server/Dockerfile) · [Web Dockerfile](../../Dockerfile.web) · [Compose](../../docker-compose.yml)
+No environment values from historical files are used here. [Environment schema](../../backend/src/config/env.ts) · [CI](../../.github/workflows/ci.yml) · [Server Dockerfile](../../backend/Dockerfile) · [Web Dockerfile](../../frontend/Dockerfile) · [Compose](../../docker-compose.yml)
 
 ### Migration backup and rollback
 

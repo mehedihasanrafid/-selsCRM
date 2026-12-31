@@ -2,8 +2,8 @@
 
 **Date:** 2 December 2026  
 **Project:** SalesDesk CRM V2 (Full-Stack B2B Sales & Pipeline CRM — Bangladesh `BDT ৳` / `Asia/Dhaka` / `+880`)  
-**Branch / Build:** `feature/salesdesk-crm-v2` (`9c46dcd`)  
-**Clean Standalone Package:** `/home/mehedi/Desktop/Projects/salesdesk-crm-v2`  
+**Branch / Build:** `master`  
+**Repository:** https://github.com/mehedihasanrafid/-selsCRM  
 **Status:** Ready for Executive & Internal Review *(Pre-Production)*  
 **Plain-Text Copy (Notepad / Email / WhatsApp):** [PROJECT_STATUS_REPORT.txt](PROJECT_STATUS_REPORT.txt)
 
@@ -16,7 +16,7 @@
 - **Real Database Persistence:** Powered by **MySQL 8 InnoDB** (33 domain tables) and a **97-endpoint Express 5 REST API** — not a browser-only prototype.
 - **Strict Role Security:** Three roles (**Admin**, **Sales Manager**, **Sales Executive**) enforced server-side directly in SQL queries, with revocable HttpOnly sessions and CSRF protection.
 - **Complete Commercial & Admin Toolset:** Deals Kanban + BDT Quotation Builder, Weekly Interactive Meetings Calendar, Company Stakeholder Org Chart, Duplicate Contact Merge, Live File Attachments, 7 Live Reports, Bulk CSV/XLSX Import, and full live Admin workspaces.
-- **Verified Quality:** **38 / 38** frontend unit tests passing, **23 / 23** MySQL 8 integration tests passing, verified `mysqldump` checksum & attachment restore, **0** axe-core violations across 14 desktop scans, and **0** leaked `.env`/`.git`/upload artifacts in the standalone folder.
+- **Verified Quality:** **38 / 38** frontend unit tests passing, **24 / 24** MySQL 8 integration tests passing, verified `mysqldump` checksum & attachment restore, **0** axe-core violations across 14 desktop scans, and **0** leaked `.env`/`.git`/upload artifacts in the standalone folder.
 
 ![SalesDesk CRM V2 — System Architecture](diagrams/system-architecture.jpg)
 
@@ -28,7 +28,7 @@
 - **Frontend:** React `18.3.1` + TypeScript `5.9.3` + Vite `6.4.6` + Tailwind CSS `3.4.19` (`darkMode: 'class'` so Light/Dark mode stays crisp regardless of OS theme).
 - **Build-Time Mode Separation:** Live MySQL workspace (`LiveApp`, 19 lazy-loaded routes) strictly separated from offline fictional demo (`DemoApp`).
 - **Backend:** Node.js + Express `5.3.0` + TypeScript strict mode, REST API versioned under `/api/v1` (12 modules, 97 operations).
-- **Standalone Background Worker (`server/dist/worker.js`):** Polls MySQL `outbox_events` every 2 seconds under a SQL advisory lock to deliver 30-minute task reminders and execute stale-lead scans without requiring Redis.
+- **Standalone Background Worker (`backend/dist/worker.js`):** Polls MySQL `outbox_events` every 2 seconds under a SQL advisory lock to deliver 30-minute task reminders and execute stale-lead scans without requiring Redis.
 - **Central Error & Concurrency Governance:** 19 structured error codes, optimistic locking (`version` → `409 VERSION_CONFLICT`), Pino structured JSON logging with `X-Request-Id`, and graceful `SIGINT`/`SIGTERM` shutdown.
 
 ### Database (`MySQL 8.0 InnoDB`)
@@ -99,7 +99,7 @@
 | **React / React DOM** | `18.3.1` | Single-page workspace UI (`LiveApp`, 19 lazy-loaded routes) |
 | **Vite** | `6.4.6` | Dev server, HMR, code splitting, API vs. Demo build modes |
 | **Tailwind CSS** | `3.4.19` | Utility design system + class-based Light/Dark mode (`darkMode: 'class'`) |
-| **TypeScript** | `5.9.3` | Strict typing across frontend (`src/`) and backend (`server/`) |
+| **TypeScript** | `5.9.3` | Strict typing across frontend (`frontend/src/`) and backend (`backend/`) |
 | **React Router DOM** | `6.30.6` | Nested workspace routes and on-demand route chunks |
 | **Express** | `5.3.0` | HTTP REST API (`/api/v1`), 12 domain routers, central error handling |
 | **MySQL 8 / mysql2** | `8.0` / `3.24.6` | Authoritative InnoDB database, prepared SQL, ACID transactions, row locks |
@@ -111,8 +111,8 @@
 | **Nodemailer** | `10.2.1` | Reminder email delivery (capture-only DB table or SMTP relay) |
 | **Helmet / CORS / cookie-parser** | `8.3` / `2.8` / `1.4` | Security headers, origin allowlist, and cookie parsing |
 | **Pino / pino-http** | `10.4` / `11.0` | Structured JSON logs with `X-Request-Id` correlation |
-| **OpenAPI 3.1 / Swagger UI** | `5.0.1` | API contract (`server/docs/api.openapi.yaml`) |
-| **Vitest + Supertest / Node Test** | `4.1` / `7.3` | 23 MySQL 8 integration suites + 38 frontend unit tests |
+| **OpenAPI 3.1 / Swagger UI** | `5.0.1` | API contract (`backend/docs/api.openapi.yaml`) |
+| **Vitest + Supertest / Node Test** | `4.1` / `7.3` | 24 MySQL 8 integration suites + 38 frontend unit tests |
 
 **Request Flow:**  
 `Browser (LiveApp)` → `Typed API Client (Cookie + x-csrf-token + X-Request-Id)` → `Express Global Middleware (Helmet, CORS, cookie-parser, requestId)` → `/api/v1 Feature Router` → `Auth & CSRF Check` → `RBAC & SQL Scope Policy` → `Validation` → `MySQL 8 Transaction (row locks + version)` → `Outbox Event + Audit Log` → `JSON Envelope ({ data, meta })` *(Errors → Centralized Error Middleware → Structured JSON Error + `requestId`)*.
@@ -261,8 +261,8 @@ AUDIT, TRASH, AUTOMATIONS, SETTINGS & PUBLIC CAPTURE
 | Verification Gate | Status | Result |
 |---|---|---|
 | **API & Demo Production Builds** | **PASS** | Zero TypeScript errors; `0` dev-preview strings & `0` `prefers-color-scheme: dark` leaks in `dist/`; `72.3 kB` gzip initial JS |
-| **Frontend Unit Tests (`npm test`)** | **PASS** | **38 / 38** passing across 6 suites (`~2.2s`) |
-| **Backend Integration Suite (`disposable-test.sh test`)** | **PASS** | **23 / 23** MySQL 8 acceptance & RBAC tests passing (`~30s`) |
+| **Frontend Unit Tests (`npm --prefix frontend test`)** | **PASS** | **38 / 38** passing across 6 suites (`~2.2s`) |
+| **Backend Integration Suite (`disposable-test.sh test`)** | **PASS** | **24 / 24** MySQL 8 acceptance & RBAC tests passing (`~30s`) |
 | **Live Cross-Role Smoke** | **PASS** | Admin `200` on all 11 newly wired endpoints; Executive `403` on `/audit`, `/trash`, `POST /custom-fields` |
 | **Production Smoke & Cleanliness (Standalone Folder)** | **PASS** | Built API ready + worker live + graceful `SIGTERM`; **`0`** leaked `.env`/`.git`/`.local`/`storage`/`.zip` files |
 | **Backup & Restore (`disposable-test.sh restore`)** | **PASS** | Matching `CHECKSUM TABLE` on 5 core tables + byte-for-byte upload directory parity |
@@ -275,23 +275,23 @@ AUDIT, TRASH, AUTOMATIONS, SETTINGS & PUBLIC CAPTURE
 
 ## 7. Quick Start (Run & Test Locally)
 
-From `/home/mehedi/Desktop/Projects/salesdesk-crm-v2`:
+From the repository root:
 
 ```bash
 # Terminal 1 — Backend API (4001), Worker & Private Disposable MySQL 8
-SEED_DEMO_PASSWORD=PreviewV2!2026 bash server/scripts/disposable-test.sh preview
+SEED_DEMO_PASSWORD=PreviewV2!2026 bash backend/scripts/disposable-test.sh preview
 
 # Terminal 2 — Live Frontend Workspace (3000)
 VITE_CRM_DATA_MODE=api VITE_API_BASE_URL=http://127.0.0.1:4001/api/v1 \
 VITE_PREVIEW_EMAIL=admin@salesdesk.com VITE_PREVIEW_PASSWORD=PreviewV2!2026 \
-npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 3000 --strictPort
 ```
 
 - **Open:** `http://127.0.0.1:3000/`
 - **Admin Login:** `admin@salesdesk.com` / `PreviewV2!2026` *(or click **Fill local preview login**)*
 - **Executive Login:** `ashraf@salesdesk.com` / `PreviewV2!2026`
 - **Sample Import Test:** Upload [`demo_leads_import.csv`](../../demo_leads_import.csv) on `/import`
-- **Offline Demo (No MySQL):** `VITE_CRM_DATA_MODE=demo npm run dev -- --host 127.0.0.1 --port 5174 --strictPort`
+- **Offline Demo (No MySQL):** `VITE_CRM_DATA_MODE=demo npm --prefix frontend run dev -- --host 127.0.0.1 --port 5174 --strictPort`
 
 ---
 
@@ -302,9 +302,9 @@ npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
 - Worker crash recovery between external SMTP handoff and durable DB confirmation needs rehearsal before setting `MAIL_CAPTURE_ONLY=false`.
 - Frontend `npm audit` has 2 moderate `react-router` / `react-router-dom` advisories (server has `0`); needs a dedicated Router upgrade batch.
 - Concurrent ownership-change edge cases for direct attachment downloads and linked trash restore need additional regression coverage.
-- Original git repository history requires owner credential review/rotation (the standalone `salesdesk-crm-v2` folder is clean).
-- Unused Redis/BullMQ entries remain declared in `server/package.json` (SQL outbox worker is authoritative).
-- Docker Compose, hosted CI/CD, TLS reverse proxy, and live production deployment remain pending target infrastructure.
+- Original git repository history requires owner credential review/rotation (this repository is public).
+- Unused Redis/BullMQ entries remain declared in `backend/package.json` (SQL outbox worker is authoritative).
+- Hosted CI passes on `master`. Docker Compose, TLS reverse proxy, and live production deployment remain pending target infrastructure.
 
 ### Remaining Project Work
 
@@ -317,9 +317,7 @@ npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
 
 **Optional Commercial CRM Enhancements:**
 - Lead Preview slide-over drawer & Card/Grid view toggle
-- Saved Lead Views & custom table column visibility
-- Topbar Notification Bell dropdown with live unread count badge
-- Floating Toast notification viewport
+- Lead views that stay saved between sessions & custom table column visibility
 - WhatsApp / Email Sales Template Picker inside live timelines
 - Bengali (`bn-BD`) UI localization & custom branding settings
 - Frozen monthly forecast snapshots & response SLA KPIs
@@ -329,7 +327,7 @@ npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
 - Dedicated non-root MySQL 8 production database & automated daily backups
 - Private cloud object storage (S3-compatible) or locked local volume for uploads
 - Production HTTPS / TLS Nginx reverse proxy with `APP_ORIGIN=https://<domain>`
-- Docker Compose / CI-CD pipeline verification on target server
+- Docker Compose verification on target server
 - Manual `200%` zoom & full screen-reader accessibility pass
 - Centralized Pino log aggregation, uptime monitoring & alerting
 
@@ -337,6 +335,6 @@ npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
 
 ## Short Summary
 
-**SalesDesk CRM V2** is a complete, MySQL 8-backed B2B CRM (React 18 + Express 5 + standalone SQL outbox worker) featuring strict 3-role RBAC, session/CSRF auth, leads, atomic conversion, contacts/merge, companies/org-chart, Kanban deals, BDT quotations, weekly interactive calendar, 7 live reports, bulk CSV/XLSX imports, verified file attachments, full live admin workspaces, **38 passing frontend unit tests**, and **23 passing MySQL 8 integration tests**.
+**SalesDesk CRM V2** is a complete, MySQL 8-backed B2B CRM (React 18 + Express 5 + standalone SQL outbox worker) featuring strict 3-role RBAC, session/CSRF auth, leads, atomic conversion, contacts/merge, companies/org-chart, Kanban deals, BDT quotations, weekly interactive calendar, 7 live reports, bulk CSV/XLSX imports, verified file attachments, full live admin workspaces, **38 passing frontend unit tests**, and **24 passing MySQL 8 integration tests**.
 
-**Next focus:** optimize 100k global search → SMTP worker crash rehearsal → React Router upgrade → Docker/CI & production HTTPS deployment.
+**Next focus:** optimize 100k global search → SMTP worker crash rehearsal → React Router upgrade → Docker Compose & production HTTPS deployment.

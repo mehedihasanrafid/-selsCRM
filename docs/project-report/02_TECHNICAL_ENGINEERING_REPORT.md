@@ -53,7 +53,7 @@ In this package E01–E15 refer to the evidence index. Source identifiers remain
 
 ## 1 Scope requirements and traceability
 
-SalesDesk targets one organization and multiple sales teams. The principal documented requirements come from server/docs/requirements-matrix.md and server/docs/permissions.md. The V2 tracker adds live UI acceptance and release gates. The actors below follow the permissions implemented in code. They do not imply additional job titles or stakeholder interviews.
+SalesDesk targets one organization and multiple sales teams. The principal documented requirements come from backend/docs/requirements-matrix.md and backend/docs/permissions.md. The V2 tracker adds live UI acceptance and release gates. The actors below follow the permissions implemented in code. They do not imply additional job titles or stakeholder interviews.
 
 **Table 3. Requirements and acceptance**
 
@@ -404,8 +404,8 @@ Sources E01, E07, E10 and E14.
 
 | Maintainer task | Start here | Verification |
 |---|---|---|
-| Add a live workflow | src/app/live and src/features | Route, resource cancellation, persisted result and error states |
-| Change domain rules | server/src/modules and scopePolicy.ts | HTTP contracts, allowed and denied roles, versions and history |
+| Add a live workflow | frontend/src/app/live and frontend/src/features | Route, resource cancellation, persisted result and error states |
+| Change domain rules | backend/src/modules and scopePolicy.ts | HTTP contracts, allowed and denied roles, versions and history |
 | Change SQL | Numbered migration, mysql2 and data dictionary | Clean fixture and upgrade fixture, integrity and restore |
 | Change asynchronous effects | Outbox processor, email adapter and worker | Retry, duplication and crash boundary |
 | Maintain documentation | Markdown, source links and evidence in this package | Pinned source, traceability, report render and link checks |
@@ -433,12 +433,12 @@ The paths below are relative to the SalesDesk repository at `d6c714aaefa7158b2b3
 | Evidence IDs | Main references |
 |---|---|
 | E01 and E14 | Git history from `d4fbe30` to `d6c714a`. `docs/v2/SECURITY_AND_RELEASE_CHECKLIST.md` records release and historical owner actions. |
-| E02–E04 | `tests/`, `server/tests/integration/acceptance.test.ts`, `tests/browser/review.mjs`. Retained frontend, backend and Chrome logs. |
-| E05–E06 | Retained axe and browser capture artifacts. `server/scripts/disposable-test.sh` for smoke and restore. |
-| E07–E08 | `server/tests/performance/leads100k.test.ts`, retained benchmark arrays and Vite build logs. |
-| E09–E10 | `server/src/app.ts`, `server/src/worker.ts`, package manifests/lockfiles and dated audit output. |
-| E11–E12 | `src/app/App.tsx`, `src/app/live/`, lead and deal route modules, `server/prisma/migrations/`. |
-| E13 | `server/src/middleware/authMiddleware.ts`, `server/src/policies/scopePolicy.ts`, outbox processor and `server/docs/api.openapi.yaml`. |
-| E15 | `Dockerfile.web`, `server/Dockerfile`, `nginx.conf`, `docker-compose.yml`, `.github/workflows/ci.yml`. |
+| E02–E04 | `frontend/tests/`, `backend/tests/integration/acceptance.test.ts`, `frontend/tests/browser/review.mjs`. Retained frontend, backend and Chrome logs. |
+| E05–E06 | Retained axe and browser capture artifacts. `backend/scripts/disposable-test.sh` for smoke and restore. |
+| E07–E08 | `backend/tests/performance/leads100k.test.ts`, retained benchmark arrays and Vite build logs. |
+| E09–E10 | `backend/src/app.ts`, `backend/src/worker.ts`, package manifests/lockfiles and dated audit output. |
+| E11–E12 | `frontend/src/app/App.tsx`, `frontend/src/app/live/`, lead and deal route modules, `backend/prisma/migrations/`. |
+| E13 | `backend/src/middleware/authMiddleware.ts`, `backend/src/policies/scopePolicy.ts`, outbox processor and `backend/docs/api.openapi.yaml`. |
+| E15 | `frontend/Dockerfile`, `backend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`, `.github/workflows/ci.yml`. |
 
 Source review used the [OWASP verification framework](https://asvs.owasp.org/), [WCAG 2.2](https://www.w3.org/TR/WCAG22/) and [Nielsen Norman Group usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) as evaluation references. The retained tests support the described review findings within their stated scope. The annexes provide the exact evidence inventory, requirements matrix, permission register and reproducible generation instructions.

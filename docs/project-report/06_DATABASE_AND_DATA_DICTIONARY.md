@@ -1,6 +1,6 @@
 # Database and data dictionary
 
-The authoritative schema is [migration 0001](../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql) plus [migration 0002](../../server/prisma/migrations/0002_unknown_commercial_values/migration.sql). The latter alters lead budget and deal value and expected close to nullable. The [mysql2 migrator](../../server/src/core/migrate.ts) adds `_schema_migrations`. The 33 domain/support tables and their 477 field declarations, keys, indexes and source anchors are in the [full data dictionary](evidence/schema-inventory.md).
+The authoritative schema is [migration 0001](../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql) plus [migration 0002](../../backend/prisma/migrations/0002_unknown_commercial_values/migration.sql). The latter alters lead budget and deal value and expected close to nullable. The [mysql2 migrator](../../backend/src/core/migrate.ts) adds `_schema_migrations`. The 33 domain/support tables and their 477 field declarations, keys, indexes and source anchors are in the [full data dictionary](evidence/schema-inventory.md).
 
 ![Figure D1. Core entity relationships. Circle denotes optional participation and crow's foot denotes many. SQL constraints for support tables appear in the dictionary.](diagrams/04-erd.svg)
 

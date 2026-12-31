@@ -1,8 +1,8 @@
 # SalesDesk CRM V2 — Executive Project Brief
 
-**Date:** 2 December 2026  
-**Branch / Build:** `feature/salesdesk-crm-v2` (`9c46dcd`)  
-**Package:** `/home/mehedi/Desktop/Projects/salesdesk-crm-v2`  
+**Date:** 2 December 2026 (paths and status updated 31 December 2026)  
+**Branch:** `master`  
+**Repository:** https://github.com/mehedihasanrafid/-selsCRM  
 **Scope:** SalesDesk CRM V2 (Live Database-Backed B2B CRM Platform)
 
 > **Local Preview Access (Disposable MySQL 8 Fixture Only)**  
@@ -18,10 +18,10 @@
 - **Purpose:** A full-stack B2B Customer Relationship Management (CRM) platform built for Bangladesh sales teams, supporting **BDT (`৳`)** exact accounting (`DECIMAL(18,2)`), **`Asia/Dhaka`** business time, and **`+880`** Bangladesh phone validation.
 - **How a Request Works End-to-End:**
   - Users sign in via the React web app (`LiveApp`), receiving a database-backed **HttpOnly session cookie** (`salesdesk_sid`) and an in-memory **CSRF token**.
-  - Every request passes through the typed API client (`src/services/api/apiClient.ts`) to the **Express 5 REST API** (`/api/v1/*`, 97 endpoints).
+  - Every request passes through the typed API client (`frontend/src/services/api/apiClient.ts`) to the **Express 5 REST API** (`/api/v1/*`, 97 endpoints).
   - The backend resolves the live user session, enforces **Role-Based Access Control (Admin / Manager / Executive)** and ownership scoping directly in SQL, validates inputs with Zod and domain rules, and commits atomically inside **MySQL 8 InnoDB** transactions.
   - Optimistic concurrency (`version`) prevents silent conflicting overwrites, and key changes write automatically to the **immutable audit log**.
-  - A standalone **Background Worker** (`server/dist/worker.js`) polls MySQL's `outbox_events` and task schedules under a SQL advisory lock to deliver 30-minute reminders (in-app notifications + captured/SMTP email) and run stale-lead scans.
+  - A standalone **Background Worker** (`backend/dist/worker.js`) polls MySQL's `outbox_events` and task schedules under a SQL advisory lock to deliver 30-minute reminders (in-app notifications + captured/SMTP email) and run stale-lead scans.
 - **Clean Build Separation:** `VITE_CRM_DATA_MODE=api` (default) builds the real MySQL-backed workspace (`LiveApp`) without demo seeds; `VITE_CRM_DATA_MODE=demo` builds an independent browser-only fictional demo.
 
 ![SalesDesk CRM V2 — System Architecture](diagrams/system-architecture.jpg)
@@ -111,12 +111,12 @@
 - **Runtime & API:** Node.js (`>=20`, verified `24.17.0`), Express `5.3.0`, TypeScript `5.9.3` (12 modules, 97 endpoints)
 - **Validation & Security:** `zod` `4.6.7`, `helmet` `8.3.0`, `cors` `2.8.6`, `cookie-parser` `1.4.7`, `bcryptjs` `3.0.3`, `multer` `2.5.0`
 - **Database:** MySQL `8.0` (`InnoDB`, `utf8mb4`) via `mysql2` `3.24.6` with ordered authoritative SQL migrations (`0001`, `0002`)
-- **Background Worker & Mail:** Standalone SQL outbox worker (`server/src/worker.ts`) with MySQL advisory lock and `nodemailer` `10.2.1` (capture-only mode supported)
+- **Background Worker & Mail:** Standalone SQL outbox worker (`backend/src/worker.ts`) with MySQL advisory lock and `nodemailer` `10.2.1` (capture-only mode supported)
 - **Logging & Spec:** `pino` `10.4.0` + `pino-http` `11.0.0`, OpenAPI 3.1 + `swagger-ui-express` `5.0.1`
 
 ### Testing & Verification Tooling
-- **Frontend Unit Tests:** Node built-in test runner (`node --test tests/*.test.mjs`) — 38 tests
-- **Backend Integration & Performance:** `vitest` `4.1.12` + `supertest` `7.3.1` on isolated socket-only MySQL 8 fixtures (`server/scripts/disposable-test.sh`) — 23 acceptance/integration suites
+- **Frontend Unit Tests:** Node built-in test runner (`node --test frontend/tests/*.test.mjs`) — 38 tests
+- **Backend Integration & Performance:** `vitest` `4.1.12` + `supertest` `7.3.1` on isolated socket-only MySQL 8 fixtures (`backend/scripts/disposable-test.sh`) — 24 acceptance/integration tests
 
 ---
 
@@ -124,26 +124,27 @@
 
 ### Repository Layout
 ```text
-salesdesk-crm-v2/
-├── src/                               # Frontend React + TypeScript SPA
-│   ├── app/
-│   │   ├── App.tsx                    # Build-time switch (Live API vs. Demo)
-│   │   └── live/                      # LiveApp (19 lazy routes), Directory, CommandSearch, resource.tsx
-│   ├── services/api/apiClient.ts      # Typed HTTP client (cookies, CSRF, X-Request-Id)
-│   ├── features/                      # Domain workspaces (dashboard, leads, deals, contacts, companies,
-│   │                                  # tasks, meetings, activities, import-export, users-teams,
-│   │                                  # pipelines, custom-fields, notifications, profile, settings)
-│   ├── shared/                        # UI kit (Modal, Input, Button, Card, Badge), SVG charts, Dhaka date utils
-│   └── styles/                        # index.css (Tailwind + dark overrides) & live.css
-├── server/                            # Express 5 API + Standalone SQL Outbox Worker
+.
+├── frontend/                          # React + TypeScript SPA (own package.json)
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── App.tsx                # Build-time switch (Live API vs. Demo)
+│   │   │   └── live/                  # LiveApp (19 lazy routes), Directory, CommandSearch, resource.tsx
+│   │   ├── services/api/apiClient.ts  # Typed HTTP client (cookies, CSRF, X-Request-Id)
+│   │   ├── features/                  # Domain workspaces (dashboard, leads, deals, contacts, companies,
+│   │   │                              # tasks, meetings, activities, import-export, users-teams,
+│   │   │                              # pipelines, custom-fields, notifications, profile, settings)
+│   │   ├── shared/                    # UI kit (Modal, Input, Button, Card, Badge), SVG charts, Dhaka date utils
+│   │   └── styles/                    # index.css (Tailwind + dark overrides) & live.css
+│   └── tests/                         # 38 frontend unit tests & Playwright browser review suite
+├── backend/                           # Express 5 API + Standalone SQL Outbox Worker (own package.json)
 │   ├── src/                           # server.ts, app.ts, worker.ts, core/, integrations/, policies/, modules/ (12)
-│   ├── prisma/migrations/             # Authoritative SQL migrations (0001, 0002) & seed.ts
+│   ├── prisma/                        # migrations/ (0001, 0002), seed-data/ & seed.ts
 │   ├── scripts/disposable-test.sh     # Isolated socket-only MySQL 8 test/perf/preview/smoke/restore harness
 │   ├── docs/                          # OpenAPI 3.1 spec, permissions, operations & schema notes
-│   └── tests/                         # 23 integration suites & 100k performance benchmark
-├── tests/                             # 38 frontend unit tests & Playwright browser review suite
+│   └── tests/                         # 24 integration tests & 100k performance benchmark
 ├── demo_leads_import.csv              # Ready-to-upload 10-lead Bangladesh B2B sample CSV
-└── docs/v2/                           # Complete 12-file V2 documentation hub
+└── docs/                              # v2/ documentation hub & project-report/ package
 ```
 
 ### MySQL 8 Schema Summary (33 Domain Tables + `_schema_migrations`)
@@ -163,7 +164,7 @@ salesdesk-crm-v2/
 - **Verified & Passing:**
   - Frontend API & Demo TypeScript/Vite production builds: **PASS** (`0` dev-preview leaks, class-based Light/Dark mode verified)
   - Frontend unit tests: **38 / 38 PASS**
-  - Backend MySQL 8 integration & RBAC acceptance suite: **23 / 23 PASS**
+  - Backend MySQL 8 integration & RBAC acceptance suite: **24 / 24 PASS**
   - Live preview smoke across all 11 newly wired commercial/admin endpoints + Executive `403` enforcement: **PASS**
   - Standalone clean package production smoke (`disposable-test.sh smoke`) & cleanliness check: **PASS** (`0` `.env`/`.git`/upload leaks)
   - MySQL dump/restore checksum & attachment directory integrity check: **PASS**
@@ -172,7 +173,7 @@ salesdesk-crm-v2/
   - Optimize multi-field global search on 100k+ leads (currently `~955 ms` p95 vs. `≤ 500 ms` target).
   - Rehearse worker crash recovery at the external SMTP boundary before enabling live email delivery.
   - Upgrade `react-router-dom` (2 moderate frontend advisories; server audit reports `0` findings).
-  - Run Docker/CI pipeline verification, configure production HTTPS/TLS origin, and set production DB/SMTP credentials.
+  - Verify the Docker Compose stack (hosted CI already passes), configure production HTTPS/TLS origin, and set production DB/SMTP credentials.
 
 ---
 
@@ -185,5 +186,5 @@ salesdesk-crm-v2/
 - [BUSINESS_RULES_AND_KPIS.md](BUSINESS_RULES_AND_KPIS.md) — 22-resource role permission matrix, validation rules & KPI formulas
 - [DESIGN_SYSTEM_AND_UX.md](DESIGN_SYSTEM_AND_UX.md) — Light/Dark theme tokens, component inventory & accessibility audit
 - [SECURITY_AND_RELEASE_CHECKLIST.md](SECURITY_AND_RELEASE_CHECKLIST.md) — Threat defenses, release gates & production deployment/rollback runbook
-- [TEST_AND_PERFORMANCE_REPORT.md](TEST_AND_PERFORMANCE_REPORT.md) — All 38 frontend + 23 backend tests, bundle sizes & 100k benchmarks
+- [TEST_AND_PERFORMANCE_REPORT.md](TEST_AND_PERFORMANCE_REPORT.md) — All 38 frontend + 24 backend tests, bundle sizes & 100k benchmarks
 - [IMPLEMENTATION_TRACKER.md](IMPLEMENTATION_TRACKER.md) · [REVIEW_HANDOFF.md](REVIEW_HANDOFF.md) · [BASELINE.md](BASELINE.md)

@@ -12,7 +12,7 @@ Welcome to the complete, up-to-date documentation set for **SalesDesk CRM V2** (
 | [BUSINESS_RULES_AND_KPIS.md](BUSINESS_RULES_AND_KPIS.md) | Product / Analytics / QA | RBAC scoping, `+880`/email identity rules, lead conversion, deal close/reopen/quote rules, import/attachment policies, and exact KPI/report formulas. |
 | [DESIGN_SYSTEM_AND_UX.md](DESIGN_SYSTEM_AND_UX.md) | Design / Frontend | Light/Dark theme architecture, navigation shell, SVG charts, Deals Kanban, Weekly Meetings Grid, portaled modal styling, and accessibility status. |
 | [IMPLEMENTATION_TRACKER.md](IMPLEMENTATION_TRACKER.md) | Engineering / PM | Priority-by-priority completion status across all V2 slices and remaining pre-production items. |
-| [TEST_AND_PERFORMANCE_REPORT.md](TEST_AND_PERFORMANCE_REPORT.md) | QA / Engineering | Automated test counts (38 frontend + 23 backend), cross-role smoke, clean-package smoke, 100k-lead benchmarks, and restore verification. |
+| [TEST_AND_PERFORMANCE_REPORT.md](TEST_AND_PERFORMANCE_REPORT.md) | QA / Engineering | Automated test counts (38 frontend + 24 backend), cross-role smoke, clean-package smoke, 100k-lead benchmarks, and restore verification. |
 | [SECURITY_AND_RELEASE_CHECKLIST.md](SECURITY_AND_RELEASE_CHECKLIST.md) | Security / DevOps | Built-in security controls, role boundaries, clean package hygiene, and open production release gates. |
 | [REVIEW_HANDOFF.md](REVIEW_HANDOFF.md) | Reviewers / Operators | Quick-start preview commands, sample CSV walkthrough (`demo_leads_import.csv`), commit milestones, and inspection commands. |
 | [BASELINE.md](BASELINE.md) | Engineering / Auditors | Verified baseline (`d4fbe30`) through final V2 evolution (`9c46dcd`) and standalone clean export summary. |

@@ -30,11 +30,11 @@ SalesDesk CRM V2 uses **class-based dark mode** (`darkMode: 'class'` in `tailwin
 
 ## 2. Shell, Navigation & Portaled Dialog System
 
-- **Role-Aware Grouped Sidebar (`src/app/live/LiveApp.tsx`):**
+- **Role-Aware Grouped Sidebar (`frontend/src/app/live/LiveApp.tsx`):**
   - **Workspace:** Overview, My Day, Tasks, Meetings, Activities, Notifications.
   - **CRM:** Leads, Contacts, Companies, Deals, Reports, Imports.
   - **Administration:** Users & Teams, Pipelines, Custom Fields, Automations, Audit Log *(Admin only)*, Trash *(Admin only)*, Settings.
-- **Native Accessible `<dialog>` Modals (`src/shared/ui/Modal.tsx` + `.live-modal` in `src/styles/live.css`):**
+- **Native Accessible `<dialog>` Modals (`frontend/src/shared/ui/Modal.tsx` + `.live-modal` in `frontend/src/styles/live.css`):**
   - Portaled to `document.body` via `createPortal` using `dialog.showModal()` for true browser top-layer stacking and native keyboard focus containment.
   - Supports `Escape` dismissal, outside-backdrop click dismissal, blurred backdrop (`backdrop-filter: blur(2px)`), and `maxWidth` sizes (`sm`, `md`, `lg`, `xl`, `2xl`).
   - Dedicated `.live-modal` CSS ensures every form inside a portaled live dialog renders with consistent grid spacing, labeled inputs, primary/secondary footer actions, and Light/Dark contrast.
@@ -45,12 +45,12 @@ SalesDesk CRM V2 uses **class-based dark mode** (`darkMode: 'class'` in `tailwin
 
 | Category | Component(s) | Location | Live V2 Usage |
 |---|---|---|---|
-| **SVG Data Visualizations** | `FunnelChartSVG`, `LeadSourceDonutSVG`, `StageBarChartSVG` | `src/shared/charts/` | Overview (`/dashboard`) & Reports (`/reports`); zero external chart dependencies, dark-mode compatible. |
-| **Deals & CPQ** | `DealKanbanBoard`, `DealPipelineSummary`, `DealCloseModals`, `DealQuotationBuilder` | `src/features/deals/components/` | Deals Kanban/List workspace (`/deals`) & Deal Detail Quotation tab (`/deals/:id`). |
-| **Calendar & Work** | `WeeklyCalendarGrid`, `LiveTimeline`, `LiveAttachments` | `src/features/meetings/components/`, `src/features/activities/components/` | Weekly interactive meetings grid (`/meetings`), linked timelines & real file upload/download on Leads, Companies, Deals. |
-| **Customers** | `CustomerEditor`, `ContactMergeModal`, `CompanyOrgChart` | `src/features/contacts/`, `src/features/companies/components/` | Scoped Contact/Company create & edit, duplicate merge (`/contacts`), Account 360° Org Chart (`/companies/:id`). |
-| **Core UI Kit** | `Modal`, `Button`, `TextInput`, `Select`, `Card`, `Badge` | `src/shared/ui/` | Shared across polished modals (e.g., Schedule Client Meeting, Outcome, Quotation Builder, Org Chart). |
-| **Utilities** | `dates.ts` (`dhakaDateKey`, `shiftDate`, `clockTime`), `formatters.ts` (`formatBDT`, `formatFileSize`), `identity.ts` | `src/shared/utils/` | Timezone-independent Bangladesh calendar math and BDT currency formatting. |
+| **SVG Data Visualizations** | `FunnelChartSVG`, `LeadSourceDonutSVG`, `StageBarChartSVG` | `frontend/src/shared/charts/` | Overview (`/dashboard`) & Reports (`/reports`); zero external chart dependencies, dark-mode compatible. |
+| **Deals & CPQ** | `DealKanbanBoard`, `DealPipelineSummary`, `DealCloseModals`, `DealQuotationBuilder` | `frontend/src/features/deals/components/` | Deals Kanban/List workspace (`/deals`) & Deal Detail Quotation tab (`/deals/:id`). |
+| **Calendar & Work** | `WeeklyCalendarGrid`, `LiveTimeline`, `LiveAttachments` | `frontend/src/features/meetings/components/`, `frontend/src/features/activities/components/` | Weekly interactive meetings grid (`/meetings`), linked timelines & real file upload/download on Leads, Companies, Deals. |
+| **Customers** | `CustomerEditor`, `ContactMergeModal`, `CompanyOrgChart` | `frontend/src/features/contacts/`, `frontend/src/features/companies/components/` | Scoped Contact/Company create & edit, duplicate merge (`/contacts`), Account 360° Org Chart (`/companies/:id`). |
+| **Core UI Kit** | `Modal`, `Button`, `TextInput`, `Select`, `Card`, `Badge` | `frontend/src/shared/ui/` | Shared across polished modals (e.g., Schedule Client Meeting, Outcome, Quotation Builder, Org Chart). |
+| **Utilities** | `dates.ts` (`dhakaDateKey`, `shiftDate`, `clockTime`), `formatters.ts` (`formatBDT`, `formatFileSize`), `identity.ts` | `frontend/src/shared/utils/` | Timezone-independent Bangladesh calendar math and BDT currency formatting. |
 
 ---
 

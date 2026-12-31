@@ -4,7 +4,7 @@ Generated from committed migrations at `d6c714aaefa7158b2b3aa17d74d62aed4df82465
 
 ## teams
 
-Source [migration.sql:8](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L8).
+Source [migration.sql:8](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L8).
 
 | Column | Effective declaration |
 |---|---|
@@ -18,7 +18,7 @@ Source [migration.sql:8](../../../server/prisma/migrations/0001_init_salesdesk_c
 
 ## users
 
-Source [migration.sql:18](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L18).
+Source [migration.sql:18](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L18).
 
 | Column | Effective declaration |
 |---|---|
@@ -45,7 +45,7 @@ Source [migration.sql:18](../../../server/prisma/migrations/0001_init_salesdesk_
 
 ## user_sessions
 
-Source [migration.sql:40](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L40).
+Source [migration.sql:40](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L40).
 
 | Column | Effective declaration |
 |---|---|
@@ -65,7 +65,7 @@ Source [migration.sql:40](../../../server/prisma/migrations/0001_init_salesdesk_
 
 ## monthly_sales_targets
 
-Source [migration.sql:55](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L55).
+Source [migration.sql:55](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L55).
 
 | Column | Effective declaration |
 |---|---|
@@ -86,7 +86,7 @@ Source [migration.sql:55](../../../server/prisma/migrations/0001_init_salesdesk_
 
 ## canonical_persons
 
-Source [migration.sql:71](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L71).
+Source [migration.sql:71](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L71).
 
 | Column | Effective declaration |
 |---|---|
@@ -98,7 +98,7 @@ Source [migration.sql:71](../../../server/prisma/migrations/0001_init_salesdesk_
 
 ## identity_registry
 
-Source [migration.sql:79](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L79).
+Source [migration.sql:79](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L79).
 
 | Column | Effective declaration |
 |---|---|
@@ -121,7 +121,7 @@ Source [migration.sql:79](../../../server/prisma/migrations/0001_init_salesdesk_
 
 ## companies
 
-Source [migration.sql:97](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L97).
+Source [migration.sql:97](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L97).
 
 | Column | Effective declaration |
 |---|---|
@@ -152,7 +152,7 @@ Source [migration.sql:97](../../../server/prisma/migrations/0001_init_salesdesk_
 
 ## contacts
 
-Source [migration.sql:123](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L123).
+Source [migration.sql:123](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L123).
 
 | Column | Effective declaration |
 |---|---|
@@ -190,7 +190,7 @@ Source [migration.sql:123](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## contact_merges
 
-Source [migration.sql:156](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L156).
+Source [migration.sql:156](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L156).
 
 | Column | Effective declaration |
 |---|---|
@@ -208,7 +208,7 @@ Source [migration.sql:156](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## pipelines
 
-Source [migration.sql:169](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L169).
+Source [migration.sql:169](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L169).
 
 | Column | Effective declaration |
 |---|---|
@@ -222,7 +222,7 @@ Source [migration.sql:169](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## pipeline_stages
 
-Source [migration.sql:179](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L179).
+Source [migration.sql:179](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L179).
 
 | Column | Effective declaration |
 |---|---|
@@ -243,7 +243,7 @@ Source [migration.sql:179](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## deals
 
-Source [migration.sql:195](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L195).
+Source [migration.sql:195](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L195).
 
 | Column | Effective declaration |
 |---|---|
@@ -291,7 +291,7 @@ Source [migration.sql:195](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## deal_stage_history
 
-Source [migration.sql:238](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L238).
+Source [migration.sql:238](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L238).
 
 | Column | Effective declaration |
 |---|---|
@@ -312,7 +312,7 @@ Source [migration.sql:238](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## leads
 
-Source [migration.sql:254](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L254).
+Source [migration.sql:254](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L254).
 
 | Column | Effective declaration |
 |---|---|
@@ -368,7 +368,7 @@ Source [migration.sql:254](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## custom_field_definitions
 
-Source [migration.sql:305](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L305).
+Source [migration.sql:305](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L305).
 
 | Column | Effective declaration |
 |---|---|
@@ -387,7 +387,7 @@ Source [migration.sql:305](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## custom_field_values
 
-Source [migration.sql:319](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L319).
+Source [migration.sql:319](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L319).
 
 | Column | Effective declaration |
 |---|---|
@@ -412,7 +412,7 @@ Source [migration.sql:319](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## activities
 
-Source [migration.sql:339](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L339).
+Source [migration.sql:339](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L339).
 
 | Column | Effective declaration |
 |---|---|
@@ -443,7 +443,7 @@ Source [migration.sql:339](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## activity_mentions
 
-Source [migration.sql:365](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L365).
+Source [migration.sql:365](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L365).
 
 | Column | Effective declaration |
 |---|---|
@@ -458,7 +458,7 @@ Source [migration.sql:365](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## tasks
 
-Source [migration.sql:375](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L375).
+Source [migration.sql:375](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L375).
 
 | Column | Effective declaration |
 |---|---|
@@ -497,7 +497,7 @@ Source [migration.sql:375](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## task_reminder_deliveries
 
-Source [migration.sql:409](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L409).
+Source [migration.sql:409](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L409).
 
 | Column | Effective declaration |
 |---|---|
@@ -518,7 +518,7 @@ Source [migration.sql:409](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## meetings
 
-Source [migration.sql:425](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L425).
+Source [migration.sql:425](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L425).
 
 | Column | Effective declaration |
 |---|---|
@@ -552,7 +552,7 @@ Source [migration.sql:425](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## attachments
 
-Source [migration.sql:454](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L454).
+Source [migration.sql:454](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L454).
 
 | Column | Effective declaration |
 |---|---|
@@ -579,7 +579,7 @@ Source [migration.sql:454](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## notifications
 
-Source [migration.sql:476](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L476).
+Source [migration.sql:476](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L476).
 
 | Column | Effective declaration |
 |---|---|
@@ -601,7 +601,7 @@ Source [migration.sql:476](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## audit_logs
 
-Source [migration.sql:493](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L493).
+Source [migration.sql:493](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L493).
 
 | Column | Effective declaration |
 |---|---|
@@ -624,7 +624,7 @@ Source [migration.sql:493](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## import_jobs
 
-Source [migration.sql:512](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L512).
+Source [migration.sql:512](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L512).
 
 | Column | Effective declaration |
 |---|---|
@@ -653,7 +653,7 @@ Source [migration.sql:512](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## import_rows
 
-Source [migration.sql:536](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L536).
+Source [migration.sql:536](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L536).
 
 | Column | Effective declaration |
 |---|---|
@@ -673,7 +673,7 @@ Source [migration.sql:536](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## export_jobs
 
-Source [migration.sql:551](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L551).
+Source [migration.sql:551](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L551).
 
 | Column | Effective declaration |
 |---|---|
@@ -694,7 +694,7 @@ Source [migration.sql:551](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## outbox_events
 
-Source [migration.sql:567](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L567).
+Source [migration.sql:567](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L567).
 
 | Column | Effective declaration |
 |---|---|
@@ -711,7 +711,7 @@ Source [migration.sql:567](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## idempotency_keys
 
-Source [migration.sql:580](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L580).
+Source [migration.sql:580](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L580).
 
 | Column | Effective declaration |
 |---|---|
@@ -728,7 +728,7 @@ Source [migration.sql:580](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## captured_emails
 
-Source [migration.sql:592](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L592).
+Source [migration.sql:592](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L592).
 
 | Column | Effective declaration |
 |---|---|
@@ -742,7 +742,7 @@ Source [migration.sql:592](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## automation_rules
 
-Source [migration.sql:602](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L602).
+Source [migration.sql:602](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L602).
 
 | Column | Effective declaration |
 |---|---|
@@ -764,7 +764,7 @@ Source [migration.sql:602](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## automation_executions
 
-Source [migration.sql:620](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L620).
+Source [migration.sql:620](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L620).
 
 | Column | Effective declaration |
 |---|---|
@@ -782,7 +782,7 @@ Source [migration.sql:620](../../../server/prisma/migrations/0001_init_salesdesk
 
 ## system_settings
 
-Source [migration.sql:633](../../../server/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L633).
+Source [migration.sql:633](../../../backend/prisma/migrations/0001_init_salesdesk_crm/migration.sql#L633).
 
 | Column | Effective declaration |
 |---|---|

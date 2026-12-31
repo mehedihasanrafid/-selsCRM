@@ -7,21 +7,21 @@
 - Required stack: **React + TypeScript** frontend, **Node.js + Express + TypeScript** backend, **MySQL** database, background worker for imports/reminders/automations, fast list queries at **100,000 leads**, one-command startup (`docker compose up --build`), and automated tests for permissions, duplicate detection, and imports.
 
 ### 1.2 Frontend Inspection Findings (`/home/mehedi/Desktop/ selsCRM`)
-1. **Prototype LocalStorage State**: `src/state/crm/CRMProvider.tsx` boots with `isAuthenticated = true` and `scopeMode = 'all'`, storing all records in `localStorage` (`salesdesk_v2_*`).
-2. **Synchronous Context Actions**: `src/state/crm/CRMContext.ts` uses synchronous return values for mutations. In API mode, mutations must be asynchronous (`Promise`-based) and callers must `await` confirmation before closing modals or resetting forms.
+1. **Prototype LocalStorage State**: `frontend/src/state/crm/CRMProvider.tsx` boots with `isAuthenticated = true` and `scopeMode = 'all'`, storing all records in `localStorage` (`salesdesk_v2_*`).
+2. **Synchronous Context Actions**: `frontend/src/state/crm/CRMContext.ts` uses synchronous return values for mutations. In API mode, mutations must be asynchronous (`Promise`-based) and callers must `await` confirmation before closing modals or resetting forms.
 3. **Unsafe Detail-Page Fallbacks**:
-   - `src/features/leads/pages/LeadDetailPage.tsx` (`rawLeads.find(l => l.id === id) || rawLeads[0]`)
-   - `src/features/deals/pages/DealDetailPage.tsx` (`rawDeals.find(d => d.id === id) || rawDeals[0]`)
-   - `src/features/companies/pages/CompanyDetailPage.tsx` (`visibleCompanies.find(c => c.id === id) || visibleCompanies[0]`)
+   - `frontend/src/features/leads/pages/LeadDetailPage.tsx` (`rawLeads.find(l => l.id === id) || rawLeads[0]`)
+   - `frontend/src/features/deals/pages/DealDetailPage.tsx` (`rawDeals.find(d => d.id === id) || rawDeals[0]`)
+   - `frontend/src/features/companies/pages/CompanyDetailPage.tsx` (`visibleCompanies.find(c => c.id === id) || visibleCompanies[0]`)
    - **Fix**: Remove all `|| firstRecord` fallbacks. Fetch detail records via authorized API calls and render an explicit Not Found / Permission Denied state when a record is absent or out of scope.
 4. **Activity Visibility Bug**:
-   - `src/state/crm/selectors/visibilitySelectors.ts` currently filters activities by `allowedOwnerIds.includes(a.actorId) || a.actorId === 'system'`.
+   - `frontend/src/state/crm/selectors/visibilitySelectors.ts` currently filters activities by `allowedOwnerIds.includes(a.actorId) || a.actorId === 'system'`.
    - **Fix**: Activity visibility must be governed by the caller's permission to view the **related parent record** (`lead`, `contact`, `company`, or `deal`), never simply by `actorId === 'system'` or the activity author alone.
 5. **Malformed Root `salesdesk_crm_db_seed.json`**:
    - Inspection of `/home/mehedi/Desktop/ selsCRM/salesdesk_crm_db_seed.json` confirmed it is **invalid JSON** (lines 14–39 contain accidental pasted text `"teamId": "team-alpha",BD\nSkip navigation...`).
-   - **Fix**: Do not execute or parse the corrupted root JSON file as a database dump. Generate a clean, validated relational seed script (`server/prisma/seed.ts`) and regenerate a valid JSON export.
+   - **Fix**: Do not execute or parse the corrupted root JSON file as a database dump. Generate a clean, validated relational seed script (`backend/prisma/seed.ts`) and regenerate a valid JSON export.
 6. **Seed Identity Overlaps**:
-   - In `src/data/seeds/leadsSeed.ts` and `src/data/seeds/contactsCompaniesSeed.ts`, several seeded leads (`lead-1`..`lead-10`) share phone numbers and emails with seeded contacts (`cnt-1`..`cnt-9`).
+   - In `frontend/src/data/seeds/leadsSeed.ts` and `frontend/src/data/seeds/contactsCompaniesSeed.ts`, several seeded leads (`lead-1`..`lead-10`) share phone numbers and emails with seeded contacts (`cnt-1`..`cnt-9`).
    - **Fix**: In the database seed, leads that correspond to already-created contacts are either seeded with conversion lineage (`convertedAt`, `convertedContactId`, `canonicalPersonId`) or assigned distinct non-conflicting `+880` phone numbers and emails so that strict global active identity uniqueness holds across all 10,000+ (and 100,000) rows.
 7. **Simulated Reports, Imports & Attachments**:
    - `ReportsPage.tsx` currently displays static sample arrays instead of database aggregations.
